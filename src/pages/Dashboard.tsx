@@ -3,7 +3,7 @@ import { supabase, fetchAll } from '../lib/supabase'
 import { place } from '../lib/alloc'
 import { useMasters } from '../hooks/useMasters'
 import type { AvisLine, FaLine, InsuranceLine, MaintLine, TrackingLine, Claim, Vehicle } from '../lib/types'
-import { currentPeriod, money, num, periodLabel, periodRange, prevPeriod } from '../lib/format'
+import { currentPeriod, fmtDate, money, num, periodLabel, periodRange, prevPeriod } from '../lib/format'
 import { Page, Card, Stat, Table, Td, Money, Select, Spinner, Empty, Badge } from '../components/ui'
 import VehicleQueries from '../components/VehicleQueries'
 import FuelExceptions from '../components/FuelExceptions'
@@ -17,6 +17,22 @@ const COLORS: Record<CostType, string> = { 'Fuel/Oil': '#7b2fbe', Maintenance: '
 const isFine = (l: AvisLine) => /FINE/i.test(l.transaction_type ?? '')
 
 interface VehicleCost { vehicle: Vehicle; cost: Record<CostType, number>; km: number; total: number }
+
+// ---- status of the vehicle on the fleet master, and where an Avis lease stands against its term end
+type VehStatus = 'in use' | 'sold' | 'returned' | 'written off' | 'inactive'
+const statusOf = (v: Vehicle): VehStatus => (v.disposal_type ? (v.disposal_type === 'written_off' ? 'written off' : v.disposal_type) : v.active ? 'in use' : 'inactive')
+const STATUS_TONE: Record<VehStatus, 'green' | 'slate' | 'amber' | 'red'> = { 'in use': 'green', sold: 'slate', returned: 'slate', 'written off': 'red', inactive: 'amber' }
+const isoIn = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10)
+const TERM_BUCKETS = ['over term', 'within 3 months', '3 to 6 months', 'later', 'no date'] as const
+/** Avis vehicles only: '' for owned vehicles and for leases that are no longer running (returned). */
+const termBucket = (v: Vehicle): (typeof TERM_BUCKETS)[number] | '' => {
+  if (v.ownership !== 'avis' || statusOf(v) !== 'in use') return ''
+  if (!v.lease_end) return 'no date'
+  if (v.lease_end < isoIn(0)) return 'over term'
+  if (v.lease_end <= isoIn(91)) return 'within 3 months'
+  if (v.lease_end <= isoIn(182)) return '3 to 6 months'
+  return 'later'
+}
 
 export default function Dashboard() {
   const m = useMasters()
@@ -84,12 +100,15 @@ export default function Dashboard() {
     if (key === 'vehicle') return `${r.vehicle.registration} ${r.vehicle.year ?? ''} ${r.vehicle.make ?? ''} ${r.vehicle.model ?? ''}`
     if (key === 'driver') return r.vehicle.driver_name ?? ''
     if (key === 'branch') return m.bm.code(r.vehicle.branch_id); if (key === 'category') return r.vehicle.category; if (key === 'owned') return r.vehicle.ownership
+    if (key === 'status') return statusOf(r.vehicle); if (key === 'term') return r.vehicle.ownership === 'avis' ? r.vehicle.lease_end ?? '' : ''
     if (key === 'total') return r.total; if (key === 'km') return r.km; if (key === 'rpk') return r.km ? r.total / r.km : 0
     return r.cost[key as CostType] ?? 0
   }
   const tableRows = useMemo(() => {
     const out = data.vehicles.filter((r) => Object.entries(filt).every(([k, v]) => {
-      if (!v) return true; const x = colVal(r, k)
+      if (!v) return true
+      if (k === 'term') return termBucket(r.vehicle) === v
+      const x = colVal(r, k)
       if (typeof x === 'number') { const n = Number(v.replace(/[^0-9.-]/g, '')); return isNaN(n) ? true : x >= n }
       return k === 'vehicle' || k === 'driver' ? String(x).toLowerCase().includes(v.toLowerCase()) : String(x) === v
     }))
@@ -97,7 +116,7 @@ export default function Dashboard() {
     return out
   }, [data.vehicles, filt, sort]) // eslint-disable-line react-hooks/exhaustive-deps
   const tableTotal = { cost: TYPES.reduce((acc, t) => ({ ...acc, [t]: tableRows.reduce((s, r) => s + r.cost[t], 0) }), {} as Record<CostType, number>), total: tableRows.reduce((s, r) => s + r.total, 0), km: tableRows.reduce((s, r) => s + r.km, 0) }
-  const th = (key: string, label: string) => <button type="button" className="inline-flex items-center gap-1 uppercase" onClick={() => setSort((sv) => ({ key, dir: sv.key === key ? (sv.dir === 1 ? -1 : 1) : key === 'vehicle' || key === 'driver' || key === 'branch' || key === 'category' || key === 'owned' ? 1 : -1 }))}>{label}{sort.key === key && <span className="text-brand-lilac">{sort.dir === 1 ? '▲' : '▼'}</span>}</button>
+  const th = (key: string, label: string) => <button type="button" className="inline-flex items-center gap-1 uppercase" onClick={() => setSort((sv) => ({ key, dir: sv.key === key ? (sv.dir === 1 ? -1 : 1) : key === 'vehicle' || key === 'driver' || key === 'branch' || key === 'category' || key === 'owned' || key === 'status' || key === 'term' ? 1 : -1 }))}>{label}{sort.key === key && <span className="text-brand-lilac">{sort.dir === 1 ? '▲' : '▼'}</span>}</button>
   const fi = 'w-full rounded border border-slate-200 bg-white px-1 py-0.5 text-xs font-normal normal-case text-slate-700 focus:border-brand-lilac focus:outline-none'
   const fText = (key: string, ph = 'contains…') => <input className={fi} placeholder={ph} value={filt[key] ?? ''} onChange={(e) => setFilt({ ...filt, [key]: e.target.value })} />
   const fNum = (key: string) => <input className={`${fi} text-right`} placeholder="≥" value={filt[key] ?? ''} onChange={(e) => setFilt({ ...filt, [key]: e.target.value })} />
@@ -149,9 +168,10 @@ export default function Dashboard() {
           </div>
 
           <Card title="Cost of ownership per vehicle" actions={<span className="text-xs text-slate-500">{tableRows.length} of {data.vehicles.length} vehicles{Object.values(filt).some(Boolean) && <button type="button" className="ml-2 text-brand-purple hover:underline" onClick={() => setFilt({})}>clear filters</button>} · {typeTotals.map(([t, v]) => `${t} R ${num(v)}`).join(' · ')}</span>}>
-            <Table head={[th('vehicle', 'Vehicle'), th('driver', 'Driver'), th('branch', 'Branch'), th('category', 'Category'), th('owned', 'Owned'), ...TYPES.map((t) => th(t, t)), th('total', 'Total'), th('km', 'km'), th('rpk', 'R / km'), 'Share']}>
+            <Table head={[th('vehicle', 'Vehicle'), th('driver', 'Driver'), th('branch', 'Branch'), th('category', 'Category'), th('owned', 'Owned'), th('status', 'Status'), th('term', 'Avis term end'), ...TYPES.map((t) => th(t, t)), th('total', 'Total'), th('km', 'km'), th('rpk', 'R / km'), 'Share']}>
               <tr className="bg-brand-card/60">
                 <td className="px-1 py-1">{fText('vehicle', 'reg / make / model…')}</td><td className="px-1 py-1">{fText('driver', 'name…')}</td><td className="px-1 py-1">{fSel('branch', opt('branch'))}</td><td className="px-1 py-1">{fSel('category', opt('category'))}</td><td className="px-1 py-1">{fSel('owned', opt('owned'))}</td>
+                <td className="px-1 py-1">{fSel('status', opt('status'))}</td><td className="px-1 py-1">{fSel('term', TERM_BUCKETS.filter((b) => data.vehicles.some((r) => termBucket(r.vehicle) === b)))}</td>
                 {TYPES.map((t) => <td key={t} className="px-1 py-1">{fNum(t)}</td>)}
                 <td className="px-1 py-1">{fNum('total')}</td><td className="px-1 py-1">{fNum('km')}</td><td className="px-1 py-1">{fNum('rpk')}</td><td />
               </tr>
@@ -161,6 +181,10 @@ export default function Dashboard() {
                   <Td className="text-xs">{r.vehicle.driver_name ?? <span className="text-slate-400">pool</span>}</Td>
                   <Td>{m.bm.code(r.vehicle.branch_id)}</Td><Td className="text-xs">{r.vehicle.category}</Td>
                   <Td><Badge tone={r.vehicle.ownership === 'avis' ? 'pink' : 'teal'}>{r.vehicle.ownership}</Badge></Td>
+                  <Td title={r.vehicle.disposal_note ?? undefined}><Badge tone={STATUS_TONE[statusOf(r.vehicle)]}>{statusOf(r.vehicle)}</Badge>{r.vehicle.disposal_date && <div className="text-xs text-slate-500">{fmtDate(r.vehicle.disposal_date)}</div>}</Td>
+                  <Td className="whitespace-nowrap text-xs">{r.vehicle.ownership !== 'avis' ? <span className="text-slate-300">–</span> : !r.vehicle.lease_end ? <span className="text-amber-700">no date</span> : (
+                    <><div className={termBucket(r.vehicle) === 'over term' ? 'font-semibold text-red-600' : termBucket(r.vehicle) === 'within 3 months' ? 'font-semibold text-amber-700' : ''}>{fmtDate(r.vehicle.lease_end)}</div>{(termBucket(r.vehicle) === 'over term' || termBucket(r.vehicle) === 'within 3 months') && <div className="text-[11px] text-slate-500">{termBucket(r.vehicle)}</div>}</>
+                  )}</Td>
                   {TYPES.map((t) => <Td key={t} num><Money v={r.cost[t] || null} /></Td>)}
                   <Td num className="font-semibold"><Money v={r.total} /></Td>
                   <Td num title="km from the First Auto odometer readings on the vehicle's fleet card">{r.km ? num(r.km) : '–'}</Td><Td num className="font-medium" title={r.km ? 'total cost ÷ km on statements' : 'no odometer km on the fleet card for this period'}>{r.km ? money(r.total / r.km) : '–'}</Td>
@@ -169,12 +193,12 @@ export default function Dashboard() {
               ))}
               {tableRows.length > 0 && (
                 <tr className="bg-brand-card font-semibold">
-                  <Td>Total ({tableRows.length})</Td><Td /><Td /><Td /><Td />
+                  <Td>Total ({tableRows.length})</Td><Td /><Td /><Td /><Td /><Td /><Td />
                   {TYPES.map((t) => <Td key={t} num><Money v={tableTotal.cost[t] || null} /></Td>)}
                   <Td num><Money v={tableTotal.total} /></Td><Td num>{tableTotal.km ? num(tableTotal.km) : '–'}</Td><Td num>{tableTotal.km ? money(tableTotal.total / tableTotal.km) : '–'}</Td><Td />
                 </tr>
               )}
-              {tableRows.length === 0 && <tr><Td colSpan={16} className="text-center text-slate-500">No vehicles match the filters.</Td></tr>}
+              {tableRows.length === 0 && <tr><Td colSpan={18} className="text-center text-slate-500">No vehicles match the filters.</Td></tr>}
             </Table>
           </Card>
         </>
