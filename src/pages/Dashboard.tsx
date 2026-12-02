@@ -181,7 +181,7 @@ export default function Dashboard() {
                   <Td className="text-xs">{r.vehicle.driver_name ?? <span className="text-slate-400">pool</span>}</Td>
                   <Td>{m.bm.code(r.vehicle.branch_id)}</Td><Td className="text-xs">{r.vehicle.category}</Td>
                   <Td><Badge tone={r.vehicle.ownership === 'avis' ? 'pink' : 'teal'}>{r.vehicle.ownership}</Badge></Td>
-                  <Td title={r.vehicle.disposal_note ?? undefined}><Badge tone={STATUS_TONE[statusOf(r.vehicle)]}>{statusOf(r.vehicle)}</Badge>{r.vehicle.disposal_date && <div className="text-xs text-slate-500">{fmtDate(r.vehicle.disposal_date)}</div>}</Td>
+                  <Td className="whitespace-nowrap" title={r.vehicle.disposal_note ?? undefined}><Badge tone={STATUS_TONE[statusOf(r.vehicle)]}>{statusOf(r.vehicle)}</Badge>{r.vehicle.disposal_date && <div className="text-xs text-slate-500">{fmtDate(r.vehicle.disposal_date)}</div>}</Td>
                   <Td className="whitespace-nowrap text-xs">{r.vehicle.ownership !== 'avis' ? <span className="text-slate-300">–</span> : !r.vehicle.lease_end ? <span className="text-amber-700">no date</span> : (
                     <><div className={termBucket(r.vehicle) === 'over term' ? 'font-semibold text-red-600' : termBucket(r.vehicle) === 'within 3 months' ? 'font-semibold text-amber-700' : ''}>{fmtDate(r.vehicle.lease_end)}</div>{(termBucket(r.vehicle) === 'over term' || termBucket(r.vehicle) === 'within 3 months') && <div className="text-[11px] text-slate-500">{termBucket(r.vehicle)}</div>}</>
                   )}</Td>
