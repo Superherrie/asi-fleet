@@ -22,6 +22,7 @@ import Payroll from './pages/admin/Payroll'
 import Fleet from './pages/admin/Fleet'
 import Admin from './pages/admin/Admin'
 import Recon from './pages/admin/Recon'
+import Inbox from './pages/admin/Inbox'
 
 /** Landing page: admins get the dashboard, travellers go to My Travel Logs, everyone else (IT equipment administrators, people without a fleet card) to IT equipment */
 function Home() { const { canViewAll, employee, isAdmin, loading } = useAuth(); if (loading) return null; return canViewAll ? <Dashboard /> : employee || isAdmin ? <Navigate to="/my-logs" replace /> : <Navigate to="/it" replace /> }
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="/imports/*" element={<AdminOnly><Imports /></AdminOnly>} />
             <Route path="/journals" element={<AdminOnly><Journals /></AdminOnly>} />
             <Route path="/recon" element={<AdminOnly><Recon /></AdminOnly>} />
+            <Route path="/inbox" element={<AdminOnly><Inbox /></AdminOnly>} />
             <Route path="/payroll/*" element={<AdminOnly><Payroll /></AdminOnly>} />
             <Route path="/fleet/*" element={<ViewAllOnly><Fleet /></ViewAllOnly>} />
             <Route path="/accruals" element={<ViewAllOnly><Accruals /></ViewAllOnly>} />
