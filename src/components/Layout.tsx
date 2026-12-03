@@ -8,7 +8,7 @@ import { useNewRegs } from './NewVehicles'
 import { useInboxCount } from '../hooks/useInbox'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap ${isActive ? 'bg-sky-900 text-white' : 'text-sky-100 hover:bg-sky-800'}`
+  `px-2 py-2 rounded-md text-sm font-medium whitespace-nowrap ${isActive ? 'bg-sky-900 text-white' : 'text-sky-100 hover:bg-sky-800'}`
 
 export default function Layout() {
   const { session, profile, employee, isAdmin, isManager, hasBranches, canViewAll, canManageClaims, loading, signOut } = useAuth()
