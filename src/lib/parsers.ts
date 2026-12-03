@@ -202,7 +202,7 @@ export function parseAvis(wb: XLSX.WorkBook): { rows: AvisRow[]; sheet: string }
     const idx = colIndex(rows[h]); const c = (...n: string[]) => pick(idx, ...n)
     const col = {
       driver: c('driver name'), reg: c('reg no', 'reg num', 'registration'), mva: c('mva number'), km: c('kilometers', 'kilometres', 'km'),
-      rental: c('rental'), vat: c('vat'), due: c('amount due'), vatc: c('vat claimable'), total: c('total'), cc: c('cost centre', 'centre name'),
+      rental: c('rental'), vat: c('vat'), due: c('amount due'), vatc: c('vat claimable'), agency: c('agency claimable vat'), total: c('total'), cc: c('cost centre', 'centre name'),
       vtype: c('vehicle type'), product: c('product'), ttype: c('transaction type'), mm: c('make_model', 'make model', 'make/model'),
       tdate: c('transaction date', 'date'), doc: c('document no', 'document number', 'invoice no'), tno: c('transaction number'),
     }
@@ -211,9 +211,16 @@ export function parseAvis(wb: XLSX.WorkBook): { rows: AvisRow[]; sheet: string }
     const out: AvisRow[] = []
     for (const r of rows.slice(h + 1)) {
       const reg = normReg(r[col.reg]); if (!reg) continue
-      const rental = v(r, col.rental); const vat = v(r, col.vat); const vatc = v(r, col.vatc)
+      let rental = v(r, col.rental); let vat = v(r, col.vat); let vatc = v(r, col.vatc)
       const due = col.due >= 0 ? v(r, col.due) : rental + vat
-      const total = col.total >= 0 ? v(r, col.total) : due - vatc
+      let total = col.total >= 0 ? v(r, col.total) : due - vatc
+      // Short-term rentals (RNTINV) come through with the VAT-inclusive amount in RENTAL and TOTAL, VAT 0 and
+      // VAT CLAIMABLE blank; their claimable VAT sits in the separate "Agency Claimable Vat" column.
+      const agency = v(r, col.agency)
+      if (agency > 0) {
+        vatc = round2(vatc + agency); total = round2(total - agency)
+        if (!vat) { vat = agency; rental = round2(rental - agency) }
+      }
       out.push({
         driver_name: s(r, col.driver), reg, mva_number: s(r, col.mva), kilometers: col.km >= 0 && r[col.km] !== '' ? toNum(r[col.km]) : null,
         rental_excl: rental, vat, amount_due: due, vat_claimable: vatc, total, cost_centre_name: s(r, col.cc), vehicle_type: s(r, col.vtype),
