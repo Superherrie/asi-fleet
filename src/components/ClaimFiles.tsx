@@ -62,15 +62,23 @@ export function useClaimFiles(claimId: number, onChange: () => void) {
     setErr(null); const d = await supabase.from('fleet_insurance_claim_files').delete().eq('id', f.id); if (d.error) { setErr(d.error.message); return }
     await supabase.storage.from(BUCKET).remove([f.path]); await load(); onChange()
   }
-  return { files, urls, busy, err, upload, remove }
+  /** marks a file as internal: outside logins neither see nor can open it */
+  async function setInternal(f: InsuranceClaimFile, internal: boolean) { setErr(null); const u = await supabase.from('fleet_insurance_claim_files').update({ internal }).eq('id', f.id); if (u.error) { setErr(u.error.message); return } await load() }
+  return { files, urls, busy, err, upload, remove, setInternal }
 }
 type Files = ReturnType<typeof useClaimFiles>
 
-function FileChip({ f, url, onRemove }: { f: InsuranceClaimFile; url: string | undefined; onRemove?: () => void }) {
+/** Claims administrators switch a file between internal (hidden from outside logins) and shown. */
+function InternalToggle({ f, fx }: { f: InsuranceClaimFile; fx: Files }) {
+  return <button type="button" className={`rounded px-1 text-[10px] font-semibold uppercase ${f.internal ? 'bg-slate-600 text-white' : 'text-slate-300 hover:text-slate-600'}`} title={f.internal ? 'Internal: not shown to outside logins. Click to show it to them.' : 'Click to make this internal (hidden from outside logins)'} onClick={() => void fx.setInternal(f, !f.internal)}>internal</button>
+}
+
+function FileChip({ f, url, onRemove, toggle }: { f: InsuranceClaimFile; url: string | undefined; onRemove?: () => void; toggle?: Files }) {
   return (
     <span className="inline-flex max-w-full items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-xs">
       {isImage(f) && url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="" loading="lazy" className="h-8 w-8 rounded object-cover" /></a> : null}
       <a href={url} target="_blank" rel="noreferrer" className="truncate text-brand-purple hover:underline" title={`${f.file_name} · ${size(f.size_bytes)} · ${f.uploaded_by_name || 'unknown'} · ${fmtDate(f.created_at.slice(0, 10))}`}>{f.file_name}</a>
+      {toggle ? <InternalToggle f={f} fx={toggle} /> : null}
       {onRemove && <button type="button" className="text-slate-400 hover:text-red-600" onClick={onRemove} aria-label={`Remove ${f.file_name}`}>✕</button>}
     </span>
   )
@@ -106,7 +114,7 @@ export function ClaimChecklist({ claim, registration, fx, canAdd, canDeleteAll, 
                     <div className={i.status === 'na' ? 'text-slate-400 line-through' : ''}>{i.label}{!i.required && <span className="ml-1 text-xs text-slate-400">(optional)</span>}</div>
                     {i.hint && i.status === 'needed' && <div className="text-xs text-slate-500">{i.hint}</div>}
                     <div className="text-xs text-slate-500">{i.status === 'received' ? `Received ${fmtDate(i.done_on)}${i.done_by_name ? ` · ${i.done_by_name}` : ''}` : i.status === 'na' ? `Not applicable${i.note ? `: ${i.note}` : ''}` : i.owed_by ? `From: ${i.owed_by}` : ''}{i.status === 'received' && i.note ? ` · ${i.note}` : ''}</div>
-                    {mine.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{mine.map((f) => <FileChip key={f.id} f={f} url={fx.urls[f.path]} onRemove={canDelete(f) ? () => void fx.remove(f) : undefined} />)}</div>}
+                    {mine.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{mine.map((f) => <FileChip key={f.id} f={f} url={fx.urls[f.path]} onRemove={canDelete(f) ? () => void fx.remove(f) : undefined} toggle={canDeleteAll ? fx : undefined} />)}</div>}
                   </div>
                   {canAdd && <div className="flex shrink-0 flex-wrap items-center gap-1 text-xs">
                     {i.kind !== 'action' && i.status !== 'na' && <button type="button" className="rounded border border-brand-purple px-2 py-0.5 font-medium text-brand-purple hover:bg-brand-purple hover:text-white disabled:opacity-50" disabled={!!fx.busy} onClick={() => pick(i)}>{i.kind === 'photo' ? 'Add photo' : 'Upload'}</button>}
@@ -141,7 +149,7 @@ export default function ClaimFiles({ fx, canAdd, canDeleteAll, userId }: { fx: F
               {photos.map((f) => (
                 <figure key={f.id} className="overflow-hidden rounded-md border border-slate-200">
                   <a href={fx.urls[f.path]} target="_blank" rel="noreferrer">{fx.urls[f.path] ? <img src={fx.urls[f.path]} alt={f.file_name} loading="lazy" className="h-28 w-full object-cover" /> : <div className="flex h-28 items-center justify-center text-xs text-slate-400">photo</div>}</a>
-                  <figcaption className="flex items-start gap-1 px-2 py-1 text-[11px] text-slate-500"><span className="min-w-0 flex-1 truncate" title={`${f.file_name} · ${f.uploaded_by_name}`}>{fmtDate(f.created_at.slice(0, 10))} · {f.uploaded_by_name || 'unknown'}</span>{canDelete(f) && <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => void fx.remove(f)} aria-label={`Remove ${f.file_name}`}>✕</button>}</figcaption>
+                  <figcaption className="flex items-start gap-1 px-2 py-1 text-[11px] text-slate-500"><span className="min-w-0 flex-1 truncate" title={`${f.file_name} · ${f.uploaded_by_name}`}>{fmtDate(f.created_at.slice(0, 10))} · {f.uploaded_by_name || 'unknown'}</span>{canDeleteAll && <InternalToggle f={f} fx={fx} />}{canDelete(f) && <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => void fx.remove(f)} aria-label={`Remove ${f.file_name}`}>✕</button>}</figcaption>
                 </figure>
               ))}
             </div>
@@ -152,6 +160,7 @@ export default function ClaimFiles({ fx, canAdd, canDeleteAll, userId }: { fx: F
                 <li key={f.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5">
                   <a href={fx.urls[f.path]} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium text-brand-purple hover:underline">{f.file_name}</a>
                   <span className="text-xs text-slate-500">{size(f.size_bytes)} · {fmtDate(f.created_at.slice(0, 10))} · {f.uploaded_by_name || 'unknown'}</span>
+                  {canDeleteAll && <InternalToggle f={f} fx={fx} />}
                   {canDelete(f) && <button type="button" className="text-xs text-slate-400 hover:text-red-600" onClick={() => void fx.remove(f)}>remove</button>}
                 </li>
               ))}

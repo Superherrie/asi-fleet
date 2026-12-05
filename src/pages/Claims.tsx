@@ -151,12 +151,12 @@ export default function Claims() {
 /** One claim: where it stands, the clock, the next action, the checklist with its files, the money and the progress log. */
 function ClaimDetail({ c, m, title, admin, canAdd, userId, reload, onClose, onEdit }: { c: InsuranceClaim; m: Masters; title: string; admin: boolean; canAdd: boolean; userId: string | undefined; reload: () => PromiseLike<unknown>; onClose: () => void; onEdit: () => void }) {
   const fx = useClaimFiles(c.id, () => void reload())
-  const [note, setNote] = useState(''); const [noteDate, setNoteDate] = useState(today()); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
+  const [note, setNote] = useState(''); const [noteDate, setNoteDate] = useState(today()); const [internal, setInternal] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   const [next, setNext] = useState(c.outstanding ?? ''); const [due, setDue] = useState(c.next_action_due ?? '')
   const v = c.vehicle_id ? m.vehicles.find((x) => x.id === c.vehicle_id) : undefined
   const closed = CLOSED.includes(c.status); const d = lodgeDeadline(c); const ex = excessGuide(c, v?.registration); const stage = stageOf(c); const cost = ourCost(c); const p = progress(c)
   const run = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => { setBusy(true); setErr(null); const { error } = await fn(); setBusy(false); if (error) { setErr(error.message); return false } await reload(); return true }
-  const addNote = async () => { if (note.trim() && await run(() => supabase.from('fleet_insurance_claim_events').insert({ claim_id: c.id, event_date: noteDate || today(), body: note.trim() }))) { setNote(''); setNoteDate(today()) } }
+  const addNote = async () => { if (note.trim() && await run(() => supabase.from('fleet_insurance_claim_events').insert({ claim_id: c.id, event_date: noteDate || today(), body: note.trim(), internal: admin && internal }))) { setNote(''); setNoteDate(today()); setInternal(false) } }
   async function setStatus(status: InsuranceClaim['status']) {
     if (await run(() => supabase.from('fleet_insurance_claims').update({ status, closed_date: CLOSED.includes(status) ? c.closed_date ?? today() : null, updated_at: new Date().toISOString() }).eq('id', c.id)))
       await run(() => supabase.from('fleet_insurance_claim_events').insert({ claim_id: c.id, event_date: today(), body: `Status changed to "${label(STATUSES, status)}".` }))
@@ -195,9 +195,9 @@ function ClaimDetail({ c, m, title, admin, canAdd, userId, reload, onClose, onEd
         <ClaimChecklist claim={c} registration={v?.registration} fx={fx} canAdd={canAdd} canDeleteAll={admin} userId={userId} onChange={() => void reload()} />
         <ClaimFiles fx={fx} canAdd={canAdd} canDeleteAll={admin} userId={userId} />
         <h4 className="font-display font-semibold text-brand-navy">Progress</h4>
-        <ul className="space-y-2">{events(c).map((e) => <li key={e.id} className="rounded-md border border-slate-200 px-3 py-2"><div className="mb-0.5 text-xs text-slate-500"><b className="text-slate-700">{fmtDate(e.event_date)}</b>{e.author_name ? ` · ${e.author_name}` : ''}</div><div className="whitespace-pre-wrap">{e.body}</div></li>)}{events(c).length === 0 && <li className="text-slate-500">No updates yet.</li>}</ul>
+        <ul className="space-y-2">{events(c).map((e) => <li key={e.id} className="rounded-md border border-slate-200 px-3 py-2"><div className="mb-0.5 text-xs text-slate-500"><b className="text-slate-700">{fmtDate(e.event_date)}</b>{e.author_name ? ` · ${e.author_name}` : ''}{e.internal && <span className="ml-2 rounded bg-slate-200 px-1.5 text-[10px] font-semibold uppercase text-slate-600" title="Not shown to outside logins">internal</span>}</div><div className="whitespace-pre-wrap">{e.body}</div></li>)}{events(c).length === 0 && <li className="text-slate-500">No updates yet.</li>}</ul>
         {canAdd && <div className="space-y-2"><textarea className={box} rows={2} placeholder="Add a progress update…" value={note} onChange={(e) => setNote(e.target.value)} />
-          <div className="flex flex-wrap items-center gap-2"><Input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} className="w-40" /><Button size="sm" disabled={busy || !note.trim()} onClick={() => void addNote()}>Add update</Button>{err && <span className="text-xs text-red-600">{err}</span>}</div></div>}
+          <div className="flex flex-wrap items-center gap-2"><Input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} className="w-40" />{admin && <label className="text-xs text-slate-500" title="An internal note is not shown to outside logins such as a subcontractor"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> internal note</label>}<Button size="sm" disabled={busy || !note.trim()} onClick={() => void addNote()}>Add update</Button>{err && <span className="text-xs text-red-600">{err}</span>}</div></div>}
         {!canAdd && err && <p className="text-xs text-red-600">{err}</p>}
       </div>
     </Modal>
