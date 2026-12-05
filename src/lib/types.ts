@@ -18,7 +18,7 @@ export interface Employee {
 }
 export interface Profile {
   user_id: string; email: string; full_name: string; is_admin: boolean
-  role: 'admin' | 'finance' | 'payroll' | 'manager' | 'driver'; employee_id: number | null; must_change_password: boolean
+  role: 'admin' | 'finance' | 'payroll' | 'manager' | 'driver' | 'external'; employee_id: number | null; must_change_password: boolean
   /** read-only access to the all-vehicle fleet dashboard (regional managers) */
   view_all?: boolean
   claims_admin?: boolean
@@ -145,16 +145,25 @@ export interface CopierInvoiceRow {
 }
 export interface EquipmentItem { id: number; section: string; item_no: number | null; description: string; category: string; insured_qty: number; unit_value: number | null; sum_insured: number; monthly_premium: number; serial_no: string | null; note: string | null; active: boolean }
 export interface EquipmentCount { item_id: number; branch_id: number; qty: number; note?: string | null; updated_by_name: string; updated_at: string }
-export interface InsuranceClaimFile { id: number; claim_id: number; path: string; file_name: string; mime: string | null; size_bytes: number | null; kind: 'photo' | 'document'; note: string | null; uploaded_by: string | null; uploaded_by_name: string; created_at: string }
+export interface InsuranceClaimFile { id: number; claim_id: number; path: string; file_name: string; mime: string | null; size_bytes: number | null; kind: 'photo' | 'document'; note: string | null; uploaded_by: string | null; uploaded_by_name: string; created_at: string; item_id?: number | null }
+/** one line of a claim's checklist: something to report, a photo, a document or a step; a file uploaded against it ticks it off */
+export interface InsuranceClaimItem {
+  id: number; claim_id: number; code: string; label: string; file_label: string | null; grp: 'report' | 'photos' | 'documents' | 'write_off' | 'close_out'
+  kind: 'document' | 'photo' | 'action'; required: boolean; owed_by: string | null; hint: string | null; status: 'needed' | 'received' | 'na'
+  note: string | null; done_on: string | null; done_by_name: string | null; sort: number
+}
 export interface InsuranceClaimEvent { id: number; claim_id: number; event_date: string; body: string; author_name: string; created_at: string }
 export interface InsuranceClaim {
   id: number; vehicle_id: number | null; asset_desc: string | null; branch_id: number | null; incident_date: string
-  incident_type: 'accident' | 'hijacking' | 'theft' | 'break_in' | 'windscreen' | 'third_party' | 'stock_in_transit' | 'other'
+  incident_type: 'accident' | 'hijacking' | 'theft' | 'break_in' | 'windscreen' | 'third_party' | 'stock_in_transit' | 'equipment' | 'other'
   location: string | null; driver_name: string | null; description: string | null; police_station: string | null; police_case_no: string | null
   reported_internal: string | null; reported_insurer: string | null; insurer: string | null; policy_no: string | null; claim_no: string | null; handler: string | null; owner_name: string | null
-  status: 'reported' | 'documents_outstanding' | 'registered' | 'assessment' | 'approved' | 'in_repair' | 'settled' | 'rejected' | 'withdrawn'
+  status: 'reported' | 'documents_outstanding' | 'registered' | 'assessment' | 'approved' | 'in_repair' | 'write_off' | 'settled' | 'not_claimed' | 'rejected' | 'withdrawn'
   outstanding: string | null; quote_amount: number | null; excess_amount: number | null; settlement_amount: number | null; closed_date: string | null; created_at: string; updated_at: string
-  fleet_insurance_claim_events?: InsuranceClaimEvent[]
+  incident_time: string | null; damage: string | null; inspect_at: string | null; third_party: string | null; police_officer: string | null; police_report_date: string | null
+  next_action_due: string | null; authorised_amount: number | null; invoice_amount: number | null; paid_date: string | null; paid_ref: string | null
+  recovery_from: string | null; recovery_amount: number | null; recovery_received: number | null; insurer_reason: string | null; reported_by_name: string | null
+  fleet_insurance_claim_events?: InsuranceClaimEvent[]; fleet_insurance_claim_items?: InsuranceClaimItem[]
 }
 export interface VehicleQuery {
   id: number; vehicle_id: number | null; copier_id: number | null; branch_id: number | null; period_from: string | null; period_to: string | null; subject: string

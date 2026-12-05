@@ -100,6 +100,22 @@ function Settings({ m }: { m: Masters }) {
   )
 }
 
+/** The vehicles an outside login (role "external") may see and report insurance claims on. */
+function ExternalVehicles({ userId, vehicles }: { userId: string; vehicles: Masters['vehicles'] }) {
+  const [ids, setIds] = useState<number[] | null>(null); const [open, setOpen] = useState(false); const [q, setQ] = useState('')
+  const load = () => supabase.from('fleet_vehicle_access').select('vehicle_id').eq('user_id', userId).then(({ data }) => setIds(((data ?? []) as { vehicle_id: number }[]).map((r) => r.vehicle_id)))
+  useEffect(() => { void load() }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = async (id: number, on: boolean) => { if (on) await supabase.from('fleet_vehicle_access').insert({ user_id: userId, vehicle_id: id }); else await supabase.from('fleet_vehicle_access').delete().eq('user_id', userId).eq('vehicle_id', id); await load() }
+  const mine = vehicles.filter((v) => ids?.includes(v.id))
+  return (
+    <div className="mt-1 text-[11px] text-slate-500">
+      <button type="button" className="text-brand-purple hover:underline" onClick={() => setOpen(!open)}>{ids == null ? '…' : mine.length ? mine.map((v) => v.registration).join(', ') : 'no vehicles — set'}</button>
+      {open && <div className="mt-1 w-56 rounded border border-slate-200 bg-white p-2"><input className="mb-1 w-full rounded border border-slate-200 px-1 py-0.5" placeholder="Search registration…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="max-h-40 overflow-y-auto">{vehicles.filter((v) => ids?.includes(v.id) || (q.length >= 2 && `${v.registration} ${v.make} ${v.model}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 30).map((v) => <label key={v.id} className="block whitespace-nowrap"><input type="checkbox" checked={!!ids?.includes(v.id)} onChange={(e) => void toggle(v.id, e.target.checked)} /> {v.registration} {v.make} {v.model}</label>)}</div></div>}
+    </div>
+  )
+}
+
 function Users({ m }: { m: Masters }) {
   // One login for every ASI app (shared Supabase auth). Access per app is granted here and stored in each app's own table.
   type AuthUser = { id: string; email: string; created_at: string; last_sign_in_at: string | null }
@@ -152,7 +168,7 @@ function Users({ m }: { m: Masters }) {
   const sel = 'rounded border border-slate-200 bg-white px-1 py-0.5 text-xs'
   return (
     <div className="space-y-3">
-      <Alert tone="blue">One login works across <b>ASI Fleet</b>, <b>ASI Budget</b> and <b>ASI Excellence</b> — they share the same sign-in. Create a person once, then tick what each app may show them. Fleet roles: driver (own logs), manager (approves), payroll / finance / admin. Budget: user with cost centres as compiler or approver, or admin. Excellence: employee, appraiser or admin, plus a job role.</Alert>
+      <Alert tone="blue">One login works across <b>ASI Fleet</b>, <b>ASI Budget</b> and <b>ASI Excellence</b> — they share the same sign-in. Create a person once, then tick what each app may show them. Fleet roles: driver (own logs), manager (approves), payroll / finance / admin; external = an outside party who only sees and reports insurance claims on the vehicles ticked for it. Budget: user with cost centres as compiler or approver, or admin. Excellence: employee, appraiser or admin, plus a job role.</Alert>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       {pw && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Temporary password">
@@ -184,7 +200,7 @@ function Users({ m }: { m: Masters }) {
           <Field label="Full name"><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
           <Field label="E-mail"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-64" /></Field>
           <Field label="Temporary password" hint="blank = generated"><Input value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-36" /></Field>
-          <Field label="Fleet"><Select value={form.fleet_role} onChange={(e) => setForm({ ...form, fleet_role: e.target.value })}><option value="">no access</option>{['driver', 'manager', 'payroll', 'finance', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
+          <Field label="Fleet"><Select value={form.fleet_role} onChange={(e) => setForm({ ...form, fleet_role: e.target.value })}><option value="">no access</option>{['driver', 'manager', 'payroll', 'finance', 'admin', 'external'].map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
           <Field label="Budget"><Select value={form.budget ? (form.budget_admin ? 'admin' : 'user') : ''} onChange={(e) => setForm({ ...form, budget: e.target.value !== '', budget_admin: e.target.value === 'admin' })}><option value="">no access</option><option value="user">user</option><option value="admin">admin</option></Select></Field>
           <Field label="Excellence"><Select value={form.excellence_role} onChange={(e) => setForm({ ...form, excellence_role: e.target.value })}><option value="">no access</option><option value="employee">employee</option><option value="appraiser">appraiser</option><option value="admin">admin</option></Select></Field>
           {form.excellence_role && <Field label="Job role"><Select value={form.job_role} onChange={(e) => setForm({ ...form, job_role: e.target.value })}>{EX_JOBS.map((j) => <option key={j} value={j}>{j || '—'}</option>)}</Select></Field>}
@@ -202,10 +218,11 @@ function Users({ m }: { m: Masters }) {
                 <tr key={u.id} className={ccFor === u.id ? 'bg-brand-card/60' : ''}>
                   <Td><div className="font-medium">{nm || <span className="text-slate-400">(no name)</span>}</div><div className="text-xs text-slate-500">{u.email}</div></Td>
                   <Td className="text-xs text-slate-500">{u.last_sign_in_at ? fmtDate(u.last_sign_in_at) : 'never'}{(fl?.must_change_password || bu?.must_change_password) ? <div><Badge tone="amber">temp password</Badge></div> : null}</Td>
-                  <Td><select className={sel} value={fl?.role ?? ''} disabled={busy || !!isMe} onChange={(e) => void call({ action: 'set_fleet', user_id: u.id, email: u.email, name: nm, role: e.target.value || null }).then(load)}><option value="">none</option>{['driver', 'manager', 'payroll', 'finance', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}</select>
-                    {fl && !['admin', 'finance', 'payroll'].includes(fl.role) && <label className="mt-1 block whitespace-nowrap text-[11px] text-slate-500" title="Read-only access to the fleet dashboard showing every vehicle and its costs"><input type="checkbox" checked={!!fl.view_all} disabled={busy} onChange={(e) => void supabase.from('fleet_profiles').update({ view_all: e.target.checked }).eq('user_id', fl.user_id).then(load)} /> all-vehicle dashboard</label>}
-                    {fl && !['admin', 'finance', 'payroll'].includes(fl.role) && <label className="block whitespace-nowrap text-[11px] text-slate-500" title="May create and manage insurance claims for all branches"><input type="checkbox" checked={!!fl.claims_admin} disabled={busy} onChange={(e) => void supabase.from('fleet_profiles').update({ claims_admin: e.target.checked }).eq('user_id', fl.user_id).then(load)} /> insurance claims admin</label>}
-                    {fl && !['admin', 'finance', 'payroll'].includes(fl.role) && <label className="block whitespace-nowrap text-[11px] text-slate-500" title="Runs the IT equipment register: sees every device, moves and scraps devices and approves returns"><input type="checkbox" checked={!!fl.it_admin} disabled={busy} onChange={(e) => void supabase.from('fleet_profiles').update({ it_admin: e.target.checked }).eq('user_id', fl.user_id).then(load)} /> IT equipment admin</label>}</Td>
+                  <Td><select className={sel} value={fl?.role ?? ''} disabled={busy || !!isMe} onChange={(e) => void call({ action: 'set_fleet', user_id: u.id, email: u.email, name: nm, role: e.target.value || null }).then(load)}><option value="">none</option>{['driver', 'manager', 'payroll', 'finance', 'admin', 'external'].map((r) => <option key={r} value={r}>{r}</option>)}</select>
+                    {fl?.role === 'external' && <ExternalVehicles userId={u.id} vehicles={m.vehicles} />}
+                    {fl && !['admin', 'finance', 'payroll', 'external'].includes(fl.role) && <label className="mt-1 block whitespace-nowrap text-[11px] text-slate-500" title="Read-only access to the fleet dashboard showing every vehicle and its costs"><input type="checkbox" checked={!!fl.view_all} disabled={busy} onChange={(e) => void supabase.from('fleet_profiles').update({ view_all: e.target.checked }).eq('user_id', fl.user_id).then(load)} /> all-vehicle dashboard</label>}
+                    {fl && !['admin', 'finance', 'payroll', 'external'].includes(fl.role) && <label className="block whitespace-nowrap text-[11px] text-slate-500" title="May create and manage insurance claims for all branches"><input type="checkbox" checked={!!fl.claims_admin} disabled={busy} onChange={(e) => void supabase.from('fleet_profiles').update({ claims_admin: e.target.checked }).eq('user_id', fl.user_id).then(load)} /> insurance claims admin</label>}
+                    {fl && !['admin', 'finance', 'payroll', 'external'].includes(fl.role) && <label className="block whitespace-nowrap text-[11px] text-slate-500" title="Runs the IT equipment register: sees every device, moves and scraps devices and approves returns"><input type="checkbox" checked={!!fl.it_admin} disabled={busy} onChange={(e) => void supabase.from('fleet_profiles').update({ it_admin: e.target.checked }).eq('user_id', fl.user_id).then(load)} /> IT equipment admin</label>}</Td>
                   <Td>{fl ? <select className={`${sel} w-44`} value={fl.employee_id ?? ''} disabled={busy} onChange={(e) => void call({ action: 'set_fleet', user_id: u.id, email: u.email, name: nm, role: fl.role, employee_id: e.target.value ? Number(e.target.value) : null }).then(load)}><option value="">— not linked —</option>{m.employees.map((e) => <option key={e.id} value={e.id}>{e.full_name} ({e.emp_no})</option>)}</select> : <span className="text-xs text-slate-300">—</span>}</Td>
                   <Td><select className={sel} value={bu ? (bu.is_admin ? 'admin' : 'user') : ''} disabled={busy} onChange={(e) => void call({ action: 'set_budget', user_id: u.id, email: u.email, name: nm, enabled: e.target.value !== '', is_admin: e.target.value === 'admin' }).then(load)}><option value="">none</option><option value="user">user</option><option value="admin">admin</option></select></Td>
                   <Td className="text-xs">{bu ? <button type="button" className="text-brand-purple hover:underline" onClick={() => setCcFor(ccFor === u.id ? null : u.id)}>{ba.length ? ba.map((a) => `${d.cost_centres.find((c) => c.id === a.cost_centre_id)?.code ?? '?'} ${a.role === 'approver' ? '✓' : ''}`).join(', ') : bu.is_admin ? 'all (admin)' : 'none — set'}</button> : <span className="text-slate-300">—</span>}

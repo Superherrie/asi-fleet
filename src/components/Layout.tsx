@@ -1,4 +1,4 @@
-import { NavLink, Outlet, Navigate } from 'react-router-dom'
+import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -11,7 +11,8 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
   `px-2 py-2 rounded-md text-sm font-medium whitespace-nowrap ${isActive ? 'bg-sky-900 text-white' : 'text-sky-100 hover:bg-sky-800'}`
 
 export default function Layout() {
-  const { session, profile, employee, isAdmin, isManager, hasBranches, canViewAll, canManageClaims, loading, signOut } = useAuth()
+  const { session, profile, employee, isAdmin, isManager, hasBranches, canViewAll, canManageClaims, isExternal, loading, signOut } = useAuth()
+  const { pathname } = useLocation()
   const [pending, setPending] = useState(0)
   const newRegs = useNewRegs(!!session && isAdmin)   // registrations billed by a supplier that still need a decision
   const inbox = useInboxCount(!!session && isAdmin)   // mail sent to the app's mailbox that nobody has dealt with yet
@@ -22,6 +23,8 @@ export default function Layout() {
   }, [session, isManager])
   if (loading) return <div className="flex h-screen items-center justify-center text-slate-500">Loading…</div>
   if (!session) return <Navigate to="/login" replace />
+  // an outside party only has the insurance claims page (and its own password)
+  if (isExternal && !['/claims', '/change-password'].includes(pathname)) return <Navigate to="/claims" replace />
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -45,9 +48,9 @@ export default function Layout() {
               {isManager && <NavLink to="/approvals" className={linkClass}>Approvals{pending > 0 && <span className="ml-1 rounded-full bg-brand-pink px-1.5 text-xs font-semibold text-white">{pending}</span>}</NavLink>}
               {hasBranches && !isAdmin && <NavLink to="/branch" className={linkClass}>My branch vehicles</NavLink>}
               {(isAdmin || canViewAll || hasBranches) && <NavLink to="/copiers" className={linkClass}>Copiers</NavLink>}
-              {(isAdmin || canViewAll || hasBranches || canManageClaims) && <NavLink to="/claims" className={linkClass}>Insurance claims</NavLink>}
+              {(isAdmin || canViewAll || hasBranches || canManageClaims || isExternal) && <NavLink to="/claims" className={linkClass}>Insurance claims</NavLink>}
               {(isAdmin || canViewAll || hasBranches || canManageClaims) && <NavLink to="/equipment" className={linkClass}>Equipment</NavLink>}
-              <NavLink to="/it" className={linkClass}>IT equipment</NavLink>
+              {!isExternal && <NavLink to="/it" className={linkClass}>IT equipment</NavLink>}
               {!isAdmin && canViewAll && <NavLink to="/fleet" className={linkClass}>Fleet</NavLink>}
               {!isAdmin && canViewAll && <NavLink to="/accruals" className={linkClass}>Maintenance accruals</NavLink>}
               {isAdmin && <NavLink to="/travellers" className={linkClass}>Travellers</NavLink>}

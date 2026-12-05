@@ -18,13 +18,15 @@ interface AuthState {
   canManageClaims: boolean
   /** runs the IT equipment register: admins, plus logins flagged it_admin */
   canManageIt: boolean
+  /** an outside party who uses our vehicles: sees and reports insurance claims on the vehicles given to this login, nothing else */
+  isExternal: boolean
   loading: boolean
   refresh: () => Promise<void>
   signOut: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState>({
-  session: null, profile: null, employee: null, isAdmin: false, isManager: false, hasBranches: false, canViewAll: false, canManageClaims: false, canManageIt: false, loading: true,
+  session: null, profile: null, employee: null, isAdmin: false, isManager: false, hasBranches: false, canViewAll: false, canManageClaims: false, canManageIt: false, isExternal: false, loading: true,
   refresh: async () => {}, signOut: async () => {},
 })
 
@@ -64,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isAdmin = !!profile && (profile.is_admin || ['admin', 'finance', 'payroll'].includes(profile.role))
   return (
-    <AuthContext.Provider value={{ session, profile, employee, isAdmin, isManager, hasBranches, canViewAll: isAdmin || !!profile?.view_all, canManageClaims: isAdmin || !!profile?.claims_admin, canManageIt: isAdmin || !!profile?.it_admin, loading, refresh: () => load(session), signOut: async () => { await supabase.auth.signOut() } }}>
+    <AuthContext.Provider value={{ session, profile, employee, isAdmin, isManager, hasBranches, canViewAll: isAdmin || !!profile?.view_all, canManageClaims: isAdmin || !!profile?.claims_admin, canManageIt: isAdmin || !!profile?.it_admin, isExternal: profile?.role === 'external', loading, refresh: () => load(session), signOut: async () => { await supabase.auth.signOut() } }}>
       {children}
     </AuthContext.Provider>
   )
