@@ -94,6 +94,16 @@ export interface TravelLog {
   source_file: string | null; created_at: string; updated_at: string
   /** one log per vehicle per month: the usual car, a second car, or a rental / replacement (fuel rate only) */
   vehicle_kind: 'own' | 'second' | 'rental'; vehicle_note: string | null
+  /** reached payroll after its month was closed: paid with the next run as a late claim */
+  late?: boolean
+}
+/** A month closed for travel logs because its payroll entries have gone to payroll. */
+export interface PeriodLock { period: string; locked_at: string; locked_by: string | null; locked_by_name: string | null; note: string | null }
+/** A traveller's request to reopen a closed month, with the reason. Approved = open for that person until open_until. */
+export interface ReopenRequest {
+  id: number; period: string; employee_id: number; reason: string; status: 'pending' | 'approved' | 'declined'
+  requested_by_name: string | null; requested_at: string; decided_by_name: string | null; decided_at: string | null
+  decision_note: string | null; open_until: string | null
 }
 export interface TravelLogLine {
   id?: number; log_id: number; line_no: number; trip_date: string | null; opening_km: number | null; closing_km: number | null

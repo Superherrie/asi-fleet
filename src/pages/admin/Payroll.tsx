@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useMasters, type Masters } from '../../hooks/useMasters'
-import type { AccrualTxn, Card as CardT, Claim, Deduction, FaLine } from '../../lib/types'
+import type { AccrualTxn, Card as CardT, Claim, Deduction, FaLine, PeriodLock, ReopenRequest } from '../../lib/types'
 import { currentPeriod, fmtDate, money, num, periodLabel, prevPeriod, round2 } from '../../lib/format'
 import { downloadWorkbook } from '../../lib/xlsx'
 import { downloadPayrollWorkbook, type PayrollRow } from '../../lib/payrollSheet'
@@ -17,6 +17,7 @@ export default function Payroll() {
   return (
     <Page title="Payroll" subtitle="Salary deductions for staff fleet cards, travel-claim sheets, and the maintenance accrual per person." actions={<PeriodPicker value={period} onChange={setPeriod} />}>
       {!m.loading && <PayrollPack m={m} period={period} />}
+      {!m.loading && <MonthClose m={m} period={period} />}
       <nav className="mb-4 flex gap-1 border-b border-brand-hairline pb-2"><NavLink to="/payroll/deductions" className={tab}>Deductions</NavLink><NavLink to="/payroll/claims" className={tab}>Claims</NavLink><NavLink to="/payroll/accrual" className={tab}>Maintenance accrual</NavLink></nav>
       {m.loading ? <Spinner /> : (
         <Routes>
@@ -31,6 +32,62 @@ export default function Payroll() {
 }
 
 const empOf = (m: Masters, id: number) => m.employees.find((e) => e.id === id)
+
+// ---------------------------------------------------------------- Month close: once the payroll entries have gone, the month takes no new or changed logs
+function MonthClose({ m, period }: { m: Masters; period: string }) {
+  const [lock, setLock] = useState<PeriodLock | null>(null); const [reqs, setReqs] = useState<ReopenRequest[]>([])
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    const [l, r] = await Promise.all([
+      supabase.from('fleet_period_locks').select('*').eq('period', period).maybeSingle(),
+      supabase.from('fleet_reopen_requests').select('*').order('id', { ascending: false }).limit(100),
+    ])
+    setLock((l.data ?? null) as PeriodLock | null); setReqs((r.data ?? []) as ReopenRequest[])
+  }, [period])
+  useEffect(() => { void load() }, [load])
+  const run = async (fn: string, args: Record<string, unknown>, done: string) => {
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc(fn, args)
+    setMsg(error ? error.message : done); await load(); setBusy(false)
+  }
+  const close = () => { if (confirm(`Close ${periodLabel(period)}? Travellers can then no longer add or change a ${periodLabel(period)} log. They have to ask for the month to be reopened and give a reason, and what comes in afterwards is paid as a late claim with the next payroll run.`)) void run('fleet_lock_period', { p_period: period }, `${periodLabel(period)} is closed.`) }
+  const open = () => { if (confirm(`Reopen ${periodLabel(period)} for everyone? Travellers can then add and change ${periodLabel(period)} logs again without asking.`)) void run('fleet_unlock_period', { p_period: period }, `${periodLabel(period)} is open again.`) }
+  const decide = (r: ReopenRequest, approve: boolean) => {
+    const who = empOf(m, r.employee_id)?.full_name ?? 'this person'
+    const note = approve ? null : prompt(`Why is the request declined? (${who} gets this by e-mail)`)
+    if (!approve && note === null) return
+    void run('fleet_decide_reopen', { p_id: r.id, p_approve: approve, p_note: note }, approve ? `${periodLabel(r.period)} is open for ${who} for 7 days. Their claim will be late.` : `Request from ${who} declined.`)
+  }
+  // every request still waiting (whatever the month), then the decided ones for the month shown
+  const rows = [...reqs.filter((r) => r.status === 'pending'), ...reqs.filter((r) => r.status !== 'pending' && r.period === period)]
+  return (
+    <Card title={`Month close — ${periodLabel(period)}`} className="mb-4"
+      actions={lock ? <Button variant="secondary" disabled={busy} onClick={open}>Reopen for everyone</Button> : <Button variant="secondary" disabled={busy} onClick={close}>Close {periodLabel(period)}</Button>}>
+      <p className="text-xs text-slate-500">
+        {lock
+          ? <><Badge tone="pink">closed</Badge> {fmtDate(lock.locked_at)}{lock.locked_by_name ? ` by ${lock.locked_by_name}` : ''}. Travellers cannot add or change a {periodLabel(period)} log unless a request below is approved (open for that person for 7 days). Logs that come in after closing are flagged late and paid with the next payroll run.</>
+          : <><Badge tone="green">open</Badge> Close the month once its payroll entries have gone to payroll. After that a traveller has to ask for it to be reopened and give a reason.</>}
+      </p>
+      {msg && <div className="mt-2"><Alert tone="blue">{msg}</Alert></div>}
+      {rows.length > 0 && (
+        <div className="mt-3">
+          <Table head={['Employee', 'Month', 'Reason', 'Asked', 'Status', '']}>
+            {rows.map((r) => { const e = empOf(m, r.employee_id); return (
+              <tr key={r.id} className="hover:bg-brand-card">
+                <Td>{e?.full_name ?? r.employee_id}<span className="ml-1 text-xs text-slate-400">{e?.emp_no}</span></Td>
+                <Td className="whitespace-nowrap">{periodLabel(r.period)}</Td>
+                <Td className="text-xs">{r.reason}{r.decision_note && <div className="text-slate-500">Answer: {r.decision_note}</div>}</Td>
+                <Td className="whitespace-nowrap text-xs">{fmtDate(r.requested_at)}</Td>
+                <Td className="whitespace-nowrap"><Badge tone={r.status === 'pending' ? 'amber' : r.status === 'approved' ? 'green' : 'red'}>{r.status}</Badge>{r.status === 'approved' && r.open_until && <div className="text-xs text-slate-500">open until {fmtDate(r.open_until)}</div>}{r.status !== 'pending' && r.decided_by_name && <div className="text-xs text-slate-500">{r.decided_by_name}</div>}</Td>
+                <Td className="whitespace-nowrap">{r.status === 'pending' && <><Button size="sm" disabled={busy} onClick={() => decide(r, true)}>Approve</Button><Button size="sm" variant="ghost" className="ml-1" disabled={busy} onClick={() => decide(r, false)}>Decline</Button></>}</Td>
+              </tr>
+            ) })}
+          </Table>
+        </div>
+      )}
+    </Card>
+  )
+}
 
 // ---------------------------------------------------------------- Deductions
 function Deductions({ m, period }: { m: Masters; period: string }) {

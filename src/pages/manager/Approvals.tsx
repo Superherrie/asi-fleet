@@ -43,7 +43,7 @@ export default function Approvals() {
                   <Td>{periodLabel(l.period)}</Td><Td>{l.vehicle_reg}</Td>
                   <Td num>{num(l.business_km, 1)}</Td><Td num>{num(l.private_km, 1)}</Td><Td num>{tot ? ((l.business_km / tot) * 100).toFixed(0) : '–'}%</Td>
                   <Td className="text-xs">{fmtDate(l.submitted_at)}</Td>
-                  <Td><Badge tone={statusTone(l.status)}>{l.status}</Badge></Td>
+                  <Td><Badge tone={statusTone(l.status)}>{l.status}</Badge>{l.late && <span className="ml-1" title="Received after the month closed: paid with the next payroll run as a late claim"><Badge tone="pink">late</Badge></span>}</Td>
                   <Td><Button size="sm" onClick={() => nav(`/approvals/${l.id}`)}>{l.status === 'submitted' ? 'Review' : 'View'}</Button></Td>
                 </tr>
               )

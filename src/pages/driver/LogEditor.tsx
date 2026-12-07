@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import type { Branch, Employee, TravelLog, TravelLogLine } from '../../lib/types'
 import { daysInPeriod, fmtDate, num, periodLabel, round2 } from '../../lib/format'
 import { parseTravelLogWorkbook, readWorkbook } from '../../lib/parsers'
+import { useMonthLocks } from '../../lib/monthLock'
 import { Page, Card, Button, Badge, statusTone, Input, Field, Alert, Spinner, FileDrop } from '../../components/ui'
 
 type Line = Omit<TravelLogLine, 'log_id'> & { key: string }
@@ -56,7 +57,11 @@ export default function LogEditor({ readOnly = false }: { readOnly?: boolean }) 
     })()
   }, [id])
 
-  const editable = !!log && !readOnly && (isAdmin || (log.employee_id === me?.id && ['draft', 'rejected'].includes(log.status)))
+  // a closed month (payroll entries sent) is read-only for the traveller until it has been reopened for them
+  const ml = useMonthLocks(log?.employee_id ?? null)
+  const month = log ? ml.stateOf(log.period) : null
+  const monthClosed = !!month?.lock && !month.open
+  const editable = !!log && !readOnly && (isAdmin || (log.employee_id === me?.id && ['draft', 'rejected'].includes(log.status) && !monthClosed))
   const canDecide = !!log && log.status === 'submitted' && (readOnly || isAdmin)
 
   const totals = useMemo(() => {
@@ -205,7 +210,7 @@ export default function LogEditor({ readOnly = false }: { readOnly?: boolean }) 
 
   return (
     <Page title={`Travel log — ${periodLabel(log.period)}`}
-      subtitle={<>{emp?.full_name} ({emp?.emp_no}) · {branch?.name ?? ''} · {log.vehicle_reg ?? 'no vehicle'}{(log.vehicle_kind ?? 'own') !== 'own' && <> · <span className="font-semibold text-brand-purple">{log.vehicle_kind === 'rental' ? 'rental / replacement — fuel rate only' : 'second vehicle'}</span>{log.vehicle_note ? ` (${log.vehicle_note})` : ''}</>} · <Badge tone={statusTone(log.status)}>{log.status}</Badge></>}
+      subtitle={<>{emp?.full_name} ({emp?.emp_no}) · {branch?.name ?? ''} · {log.vehicle_reg ?? 'no vehicle'}{(log.vehicle_kind ?? 'own') !== 'own' && <> · <span className="font-semibold text-brand-purple">{log.vehicle_kind === 'rental' ? 'rental / replacement — fuel rate only' : 'second vehicle'}</span>{log.vehicle_note ? ` (${log.vehicle_note})` : ''}</>} · <Badge tone={statusTone(log.status)}>{log.status}</Badge>{log.late && <> <Badge tone="pink">late claim</Badge></>}</>}
       actions={
         <>
           <Button variant="secondary" onClick={() => { void (async () => { if (editable && dirty) await save(true); nav(readOnly ? '/approvals' : '/my-logs') })() }}>Back</Button>
@@ -218,6 +223,13 @@ export default function LogEditor({ readOnly = false }: { readOnly?: boolean }) 
       }
     >
       {msg && <div className="mb-3"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+      {month?.lock && !readOnly && ['draft', 'rejected'].includes(log.status) && (
+        <div className="mb-3">
+          {monthClosed && !isAdmin
+            ? <Alert tone="amber"><b>{periodLabel(log.period)} is closed.</b> Its payroll entries went to payroll on {fmtDate(month.lock.locked_at)}, so this log can no longer be changed or submitted. Go back to My Travel Logs and ask for the month to be reopened, with your reason.</Alert>
+            : <Alert tone="blue"><b>{periodLabel(log.period)} is closed{month.openUntil ? `, and open for this log until ${fmtDate(month.openUntil)}` : ''}.</b> A log submitted now is paid as a late claim with the next payroll run.</Alert>}
+        </div>
+      )}
       {showImport && <div className="mb-3"><FileDrop onFile={(f) => void importWorkbook(f)} label="Drop your completed 'Travel Log' workbook (.xls/.xlsm) — the Electronic sheet is read" /></div>}
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6">
