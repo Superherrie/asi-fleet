@@ -17,6 +17,8 @@ const COLORS: Record<CostType, string> = { 'Fuel/Oil': '#7b2fbe', Maintenance: '
 const isFine = (l: AvisLine) => /FINE/i.test(l.transaction_type ?? '')
 
 interface VehicleCost { vehicle: Vehicle; cost: Record<CostType, number>; km: number; total: number }
+/** Latest odometer reading known for a vehicle: the closing reading on its fleet card, or the reading on an Avis invoice when that is newer */
+interface Odo { km: number; period: string; src: 'First Auto' | 'Avis' }
 
 // ---- status of the vehicle on the fleet master, and where an Avis lease stands against its term end
 type VehStatus = 'in use' | 'sold' | 'returned' | 'written off' | 'inactive'
@@ -44,6 +46,7 @@ export default function Dashboard() {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: 'total', dir: -1 })
   const [fa, setFa] = useState<FaLine[]>([]); const [avis, setAvis] = useState<AvisLine[]>([]); const [ins, setIns] = useState<InsuranceLine[]>([]); const [trk, setTrk] = useState<TrackingLine[]>([]); const [claims, setClaims] = useState<Claim[]>([]); const [maint, setMaint] = useState<MaintLine[]>([])
   const [loading, setLoading] = useState(true)
+  const [odoFa, setOdoFa] = useState<Pick<FaLine, 'card_id' | 'period' | 'odo_close'>[]>([]); const [odoAvis, setOdoAvis] = useState<Pick<AvisLine, 'vehicle_id' | 'period' | 'kilometers'>[]>([])
   const from = prevPeriod(to, months - 1)
   const periods = useMemo(() => periodRange(from, to), [from, to])
 
@@ -57,6 +60,29 @@ export default function Dashboard() {
       setLoading(false)
     })()
   }, [from, to])
+
+  // ---- latest odometer per vehicle: every reading on file, not only the months shown, so a vehicle that did not fill up this month still shows its last reading
+  useEffect(() => {
+    (async () => {
+      const [a, b] = await Promise.all([
+        fetchAll<Pick<FaLine, 'card_id' | 'period' | 'odo_close'>>(() => supabase.from('fleet_fa_lines').select('card_id,period,odo_close').gt('odo_close', 0).order('id')),
+        fetchAll<Pick<AvisLine, 'vehicle_id' | 'period' | 'kilometers'>>(() => supabase.from('fleet_avis_lines').select('vehicle_id,period,kilometers').gt('kilometers', 0).order('id')),
+      ]).catch((err: Error) => { console.error(err); return [[], []] as [Pick<FaLine, 'card_id' | 'period' | 'odo_close'>[], Pick<AvisLine, 'vehicle_id' | 'period' | 'kilometers'>[]] })
+      setOdoFa(a); setOdoAvis(b)
+    })()
+  }, [])
+  const odo = useMemo(() => {
+    const out = new Map<number, Odo>()
+    // newest month wins; within one month the higher reading (two cards on one vehicle, or a card and an Avis invoice)
+    const put = (vehicleId: number | null, km: number | null, period: string, src: Odo['src']) => {
+      if (!vehicleId || !km || km <= 0) return
+      const cur = out.get(vehicleId)
+      if (!cur || period > cur.period || (period === cur.period && km > cur.km)) out.set(vehicleId, { km, period, src })
+    }
+    for (const l of odoFa) { const card = m.cards.find((c) => c.id === l.card_id); if (card?.holder_type === 'vehicle') put(card.vehicle_id, l.odo_close, l.period, 'First Auto') }
+    for (const l of odoAvis) put(l.vehicle_id, l.kilometers, l.period, 'Avis')
+    return out
+  }, [odoFa, odoAvis, m.cards])
 
   // ---- aggregate per vehicle (company cards only) and per branch / month
   const data = useMemo(() => {
@@ -102,6 +128,7 @@ export default function Dashboard() {
     if (key === 'branch') return m.bm.code(r.vehicle.branch_id); if (key === 'category') return r.vehicle.category; if (key === 'owned') return r.vehicle.ownership
     if (key === 'status') return statusOf(r.vehicle); if (key === 'term') return r.vehicle.ownership === 'avis' ? r.vehicle.lease_end ?? '' : ''
     if (key === 'total') return r.total; if (key === 'km') return r.km; if (key === 'rpk') return r.km ? r.total / r.km : 0
+    if (key === 'odo') return odo.get(r.vehicle.id)?.km ?? 0
     return r.cost[key as CostType] ?? 0
   }
   const tableRows = useMemo(() => {
@@ -114,7 +141,7 @@ export default function Dashboard() {
     }))
     out.sort((a, b) => { const x = colVal(a, sort.key), y = colVal(b, sort.key); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sort.dir })
     return out
-  }, [data.vehicles, filt, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.vehicles, filt, sort, odo]) // eslint-disable-line react-hooks/exhaustive-deps
   const tableTotal = { cost: TYPES.reduce((acc, t) => ({ ...acc, [t]: tableRows.reduce((s, r) => s + r.cost[t], 0) }), {} as Record<CostType, number>), total: tableRows.reduce((s, r) => s + r.total, 0), km: tableRows.reduce((s, r) => s + r.km, 0) }
   const th = (key: string, label: string) => <button type="button" className="inline-flex items-center gap-1 uppercase" onClick={() => setSort((sv) => ({ key, dir: sv.key === key ? (sv.dir === 1 ? -1 : 1) : key === 'vehicle' || key === 'driver' || key === 'branch' || key === 'category' || key === 'owned' || key === 'status' || key === 'term' ? 1 : -1 }))}>{label}{sort.key === key && <span className="text-brand-lilac">{sort.dir === 1 ? '▲' : '▼'}</span>}</button>
   const fi = 'w-full rounded border border-slate-200 bg-white px-1 py-0.5 text-xs font-normal normal-case text-slate-700 focus:border-brand-lilac focus:outline-none'
@@ -168,10 +195,11 @@ export default function Dashboard() {
           </div>
 
           <Card title="Cost of ownership per vehicle" actions={<span className="text-xs text-slate-500">{tableRows.length} of {data.vehicles.length} vehicles{Object.values(filt).some(Boolean) && <button type="button" className="ml-2 text-brand-purple hover:underline" onClick={() => setFilt({})}>clear filters</button>} · {typeTotals.map(([t, v]) => `${t} R ${num(v)}`).join(' · ')}</span>}>
-            <Table head={[th('vehicle', 'Vehicle'), th('driver', 'Driver'), th('branch', 'Branch'), th('category', 'Category'), th('owned', 'Owned'), th('status', 'Status'), th('term', 'Avis term end'), ...TYPES.map((t) => th(t, t)), th('total', 'Total'), th('km', 'km'), th('rpk', 'R / km'), 'Share']}>
+            <Table head={[th('vehicle', 'Vehicle'), th('driver', 'Driver'), th('branch', 'Branch'), th('category', 'Category'), th('owned', 'Owned'), th('status', 'Status'), th('term', 'Avis term end'), th('odo', 'Odometer'), ...TYPES.map((t) => th(t, t)), th('total', 'Total'), th('km', 'km'), th('rpk', 'R / km'), 'Share']}>
               <tr className="bg-brand-card/60">
                 <td className="px-1 py-1">{fText('vehicle', 'reg / make / model…')}</td><td className="px-1 py-1">{fText('driver', 'name…')}</td><td className="px-1 py-1">{fSel('branch', opt('branch'))}</td><td className="px-1 py-1">{fSel('category', opt('category'))}</td><td className="px-1 py-1">{fSel('owned', opt('owned'))}</td>
                 <td className="px-1 py-1">{fSel('status', opt('status'))}</td><td className="px-1 py-1">{fSel('term', TERM_BUCKETS.filter((b) => data.vehicles.some((r) => termBucket(r.vehicle) === b)))}</td>
+                <td className="px-1 py-1">{fNum('odo')}</td>
                 {TYPES.map((t) => <td key={t} className="px-1 py-1">{fNum(t)}</td>)}
                 <td className="px-1 py-1">{fNum('total')}</td><td className="px-1 py-1">{fNum('km')}</td><td className="px-1 py-1">{fNum('rpk')}</td><td />
               </tr>
@@ -185,6 +213,7 @@ export default function Dashboard() {
                   <Td className="whitespace-nowrap text-xs">{r.vehicle.ownership !== 'avis' ? <span className="text-slate-300">–</span> : !r.vehicle.lease_end ? <span className="text-amber-700">no date</span> : (
                     <><div className={termBucket(r.vehicle) === 'over term' ? 'font-semibold text-red-600' : termBucket(r.vehicle) === 'within 3 months' ? 'font-semibold text-amber-700' : ''}>{fmtDate(r.vehicle.lease_end)}</div>{(termBucket(r.vehicle) === 'over term' || termBucket(r.vehicle) === 'within 3 months') && <div className="text-[11px] text-slate-500">{termBucket(r.vehicle)}</div>}</>
                   )}</Td>
+                  <OdoCell o={odo.get(r.vehicle.id)} latest={to} />
                   {TYPES.map((t) => <Td key={t} num><Money v={r.cost[t] || null} /></Td>)}
                   <Td num className="font-semibold"><Money v={r.total} /></Td>
                   <Td num title="km from the First Auto odometer readings on the vehicle's fleet card">{r.km ? num(r.km) : '–'}</Td><Td num className="font-medium" title={r.km ? 'total cost ÷ km on statements' : 'no odometer km on the fleet card for this period'}>{r.km ? money(r.total / r.km) : '–'}</Td>
@@ -193,17 +222,28 @@ export default function Dashboard() {
               ))}
               {tableRows.length > 0 && (
                 <tr className="bg-brand-card font-semibold">
-                  <Td>Total ({tableRows.length})</Td><Td /><Td /><Td /><Td /><Td /><Td />
+                  <Td>Total ({tableRows.length})</Td><Td /><Td /><Td /><Td /><Td /><Td /><Td />
                   {TYPES.map((t) => <Td key={t} num><Money v={tableTotal.cost[t] || null} /></Td>)}
                   <Td num><Money v={tableTotal.total} /></Td><Td num>{tableTotal.km ? num(tableTotal.km) : '–'}</Td><Td num>{tableTotal.km ? money(tableTotal.total / tableTotal.km) : '–'}</Td><Td />
                 </tr>
               )}
-              {tableRows.length === 0 && <tr><Td colSpan={18} className="text-center text-slate-500">No vehicles match the filters.</Td></tr>}
+              {tableRows.length === 0 && <tr><Td colSpan={19} className="text-center text-slate-500">No vehicles match the filters.</Td></tr>}
             </Table>
           </Card>
         </>
       )}
     </Page>
+  )
+}
+
+/** Latest odometer reading and the month it was taken; the month turns amber when the reading is more than two months older than the last month shown */
+function OdoCell({ o, latest }: { o: Odo | undefined; latest: string }) {
+  if (!o) return <Td num title="no odometer reading on the vehicle's fleet card or on an Avis invoice"><span className="text-slate-300">–</span></Td>
+  const stale = o.period < prevPeriod(latest, 2)
+  return (
+    <Td num className="whitespace-nowrap" title={`${o.src === 'Avis' ? 'reading on the Avis invoice' : "closing reading on the vehicle's First Auto fleet card"}, ${periodLabel(o.period)}${stale ? ' · no newer reading on file' : ''}`}>
+      <div>{num(o.km)}</div><div className={`text-[11px] ${stale ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>{periodLabel(o.period)}</div>
+    </Td>
   )
 }
 
