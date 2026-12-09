@@ -156,6 +156,8 @@ export interface CopierInvoiceRow {
 export interface EquipmentItem { id: number; section: string; item_no: number | null; description: string; category: string; insured_qty: number; unit_value: number | null; sum_insured: number; monthly_premium: number; serial_no: string | null; note: string | null; active: boolean }
 export interface EquipmentCount { item_id: number; branch_id: number; qty: number; note?: string | null; updated_by_name: string; updated_at: string }
 export interface InsuranceClaimFile { id: number; claim_id: number; path: string; file_name: string; mime: string | null; size_bytes: number | null; kind: 'photo' | 'document'; note: string | null; uploaded_by: string | null; uploaded_by_name: string; created_at: string; item_id?: number | null; /** not shown to outside logins */ internal?: boolean }
+/** a standard document for claims (blank form, proxy letter, company paper); internal = claims administrators only */
+export interface ClaimLibraryDoc { id: number; category: string; title: string; note: string | null; path: string; file_name: string; mime: string | null; size_bytes: number | null; internal: boolean; sort: number; uploaded_by: string | null; uploaded_by_name: string; created_at: string }
 /** one line of a claim's checklist: something to report, a photo, a document or a step; a file uploaded against it ticks it off */
 export interface InsuranceClaimItem {
   id: number; claim_id: number; code: string; label: string; file_label: string | null; grp: 'report' | 'photos' | 'documents' | 'write_off' | 'close_out'

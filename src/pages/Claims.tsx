@@ -9,6 +9,7 @@ import { TYPES, STATUSES, CLOSED, STAGES, INCIDENT_CENTRE, REPORT_DAYS, label, s
 import { Page, Card, Button, Table, Td, Badge, Select, Spinner, Empty, Stat, Input, Field, Alert } from '../components/ui'
 import { Modal } from '../components/QueryThread'
 import ClaimFiles, { ClaimChecklist, useClaimFiles } from '../components/ClaimFiles'
+import ClaimLibrary from '../components/ClaimLibrary'
 
 const BLANK = { vehicle_id: '', asset_desc: '', branch_id: '', incident_date: today(), incident_time: '', incident_type: 'accident', location: '', driver_name: '', description: '', damage: '', inspect_at: '', third_party: '',
   police_station: '', police_case_no: '', police_officer: '', police_report_date: '', reported_internal: '', reported_insurer: '', insurer: '', policy_no: '', claim_no: '', handler: '', owner_name: '', status: 'reported', outstanding: '', next_action_due: '',
@@ -27,7 +28,7 @@ export default function Claims() {
   const { canManageClaims: admin, hasBranches, isExternal, session } = useAuth(); const m = useMasters()
   const [rows, setRows] = useState<InsuranceClaim[] | null>(null); const [showClosed, setShowClosed] = useState(false); const [branch, setBranch] = useState<number | ''>('')
   const [openId, setOpenId] = useState<number | null>(null); const [edit, setEdit] = useState<{ id: number | null; f: Form } | null>(null)
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [myBranches, setMyBranches] = useState<number[]>([])
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [myBranches, setMyBranches] = useState<number[]>([]); const [library, setLibrary] = useState(false)
   const load = () => supabase.from('fleet_insurance_claims').select('*, fleet_insurance_claim_events(*), fleet_insurance_claim_items(*)').order('incident_date', { ascending: false }).then(({ data, error }) => { if (error) setErr(error.message); setRows((data ?? []) as InsuranceClaim[]) })
   useEffect(() => { void load(); void supabase.rpc('fleet_my_branches').then(({ data }) => setMyBranches(Array.isArray(data) ? (data as number[]).map(Number) : [])) }, [])
   const veh = (id: number | null) => (id ? m.vehicles.find((v) => v.id === id) : undefined)
@@ -76,7 +77,7 @@ export default function Claims() {
 
   return (
     <Page title="Insurance claims" subtitle={`The branch reports the incident within 24 hours; the claim must be with the broker within ${REPORT_DAYS} days of the loss. Each claim has a checklist of what the insurer needs.`}
-      actions={<>{canReport && <Button size="sm" onClick={() => startEdit(null)}>Report an incident</Button>}<Button variant="secondary" size="sm" onClick={exportXlsx} disabled={!shown.length}>Export to Excel</Button></>}>
+      actions={<>{canReport && <Button size="sm" onClick={() => startEdit(null)}>Report an incident</Button>}<Button variant="secondary" size="sm" onClick={() => setLibrary(true)}>Standard documents</Button><Button variant="secondary" size="sm" onClick={exportXlsx} disabled={!shown.length}>Export to Excel</Button></>}>
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Stat label="Open claims" value={live.length} sub={overdue.length ? `${overdue.length} with the next action overdue` : undefined} tone="purple" />
         <Stat label="Not yet with the broker" value={notLodged.length} sub={notLodged.some((c) => lodgeDeadline(c).late) ? `${notLodged.filter((c) => lodgeDeadline(c).late).length} past the ${REPORT_DAYS} days` : undefined} tone="pink" />
@@ -144,6 +145,7 @@ export default function Claims() {
           <div className="mt-3 flex items-center gap-2"><Button disabled={busy} onClick={() => void save()}>{edit.id ? 'Save' : 'Report incident'}</Button><Button variant="secondary" onClick={() => setEdit(null)}>Cancel</Button>{err && <span className="text-xs text-red-600">{err}</span>}</div>
         </Modal>
       )}
+      {library && <Modal title="Standard documents" onClose={() => setLibrary(false)} wide><ClaimLibrary admin={admin} /></Modal>}
     </Page>
   )
 }
