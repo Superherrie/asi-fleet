@@ -27,7 +27,7 @@ export default function Fleet() {
   )
   return (
     <Page title="Fleet masters" subtitle="Vehicles, First Auto cards and card holders — and which branch and category each one is allocated to. Every cost (fuel, maintenance, Avis, tracking, insurance, claims) follows the allocation in force for the month of the cost; a change from a given month leaves earlier months on the old branch.">
-      <nav className="mb-4 flex gap-1 border-b border-brand-hairline pb-2"><NavLink to="/fleet/vehicles" className={tab}>Vehicles</NavLink><NavLink to="/fleet/new" className={tab}>New vehicles{newRegs.count > 0 && <span className="ml-1 rounded-full bg-brand-pink px-1.5 text-xs font-semibold text-white">{newRegs.count}</span>}</NavLink><NavLink to="/fleet/cards" className={tab}>Fleet cards</NavLink><NavLink to="/fleet/employees" className={tab}>Card holders / staff</NavLink><NavLink to="/fleet/moves" className={tab}>Branch changes</NavLink></nav>
+      <nav className="mb-4 flex gap-1 border-b border-brand-hairline pb-2"><NavLink to="/fleet/vehicles" className={tab}>Vehicles</NavLink><NavLink to="/fleet/new" className={tab}>New registrations{newRegs.count > 0 && <span className="ml-1 rounded-full bg-brand-pink px-1.5 text-xs font-semibold text-white">{newRegs.count}</span>}</NavLink><NavLink to="/fleet/cards" className={tab}>Fleet cards</NavLink><NavLink to="/fleet/employees" className={tab}>Card holders / staff</NavLink><NavLink to="/fleet/moves" className={tab}>Branch changes</NavLink></nav>
       {m.loading ? <Spinner /> : (
         <Routes>
           <Route index element={<Navigate to="vehicles" replace />} />

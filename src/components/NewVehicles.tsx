@@ -1,5 +1,5 @@
-// New vehicles: every registration a supplier has billed that is not on the fleet master and has no decision yet.
-// Shown as a count on the Fleet menu, a banner on the Dashboard and the Vehicles tab, and worked from Fleet → New vehicles.
+// New registrations: every registration a supplier has billed that is not on the fleet master and has no decision yet.
+// Shown as a count on the Fleet menu, a banner on the Dashboard and the Vehicles tab, and worked from Fleet → New registrations.
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import type { Masters } from '../hooks/useMasters'
@@ -39,7 +39,7 @@ export function NewVehiclesBanner({ enabled }: { enabled: boolean }) {
     <div className="mb-3">
       <Alert tone="red">
         <b>{o.length} new registration{o.length > 1 ? 's need' : ' needs'} a decision.</b> {o.length > 1 ? 'They were' : 'It was'} billed by a supplier but {o.length > 1 ? 'are' : 'is'} not on the fleet master, so the cost is not allocated to any branch: {list(o)}.{' '}
-        <NavLink to="/fleet/new" className="font-semibold underline">Decide under Fleet → New vehicles</NavLink>
+        <NavLink to="/fleet/new" className="font-semibold underline">Decide under Fleet → New registrations</NavLink>
       </Alert>
     </div>
   )

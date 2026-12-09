@@ -45,7 +45,7 @@ export default function Journals() {
       const lines = await fetchAll<TrackingLine>(() => supabase.from('fleet_tracking_lines').select('*').eq('period', period).order('id'))
       if (!lines.length) { setMsg('No tracking invoices imported for this month.'); return }
       const open = [...new Set(lines.filter((l) => !vehicleFor(ctx, l.vehicle_id, l.reg) && !isNotOurs(ctx, l.reg)).map((l) => l.reg ?? '?'))]
-      if (open.length) { setMsg(`${open.length} registration${open.length > 1 ? 's' : ''} on the tracking invoices ${open.length > 1 ? 'need' : 'needs'} a decision before the allocation sheet can go to Creditors: ${open.join(', ')}. Decide each under Fleet → New vehicles (add it to the fleet master, or mark it not ours).`); return }
+      if (open.length) { setMsg(`${open.length} registration${open.length > 1 ? 's' : ''} on the tracking invoices ${open.length > 1 ? 'need' : 'needs'} a decision before the allocation sheet can go to Creditors: ${open.join(', ')}. Decide each under Fleet → New registrations (add it to the fleet master, or mark it not ours).`); return }
       downloadWorkbook(trackingAllocationSheets(ctx, period, lines), `Tracking allocation ${periodLabel(period)} - for Creditors.xlsx`)
     } catch (e) { setMsg(`Could not build the allocation sheet: ${(e as Error).message}`) } finally { setBusy(false) }
   }
@@ -156,7 +156,7 @@ export default function Journals() {
       {msg && <div className="mb-3"><Alert tone="amber">{msg}</Alert></div>}
       {busy && <Spinner label="Working…" />}
       {result && result.blockers.length > 0 && (
-        <div className="mb-3"><Alert tone="red"><b>Decision needed — this journal cannot be saved or exported yet:</b><ul className="ml-4 list-disc">{result.blockers.map((w, i) => <li key={i}>{w}</li>)}</ul><div className="mt-1"><NavLink to="/fleet/new" className="font-semibold underline">Open Fleet → New vehicles</NavLink></div></Alert></div>
+        <div className="mb-3"><Alert tone="red"><b>Decision needed — this journal cannot be saved or exported yet:</b><ul className="ml-4 list-disc">{result.blockers.map((w, i) => <li key={i}>{w}</li>)}</ul><div className="mt-1"><NavLink to="/fleet/new" className="font-semibold underline">Open Fleet → New registrations</NavLink></div></Alert></div>
       )}
       {result && result.warnings.length > 0 && (
         <div className="mb-3"><Alert tone="amber"><b>Check before posting:</b><ul className="ml-4 list-disc">{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></Alert></div>

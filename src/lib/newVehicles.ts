@@ -1,4 +1,4 @@
-// New vehicles: a registration a supplier bills that is not on the fleet master and has no decision recorded.
+// New registrations: a registration a supplier bills that is not on the fleet master and has no decision recorded.
 // Herman's rule (13 Nov 2026): never assume such a registration belongs in branch ZZZ. It stays open, and is flagged across the
 // app, until someone adds it to the master with its branch and category, or records that it is not ours (fleet_reg_decisions).
 import { supabase, fetchAll } from './supabase'
@@ -109,7 +109,7 @@ export async function loadNewRegs(): Promise<NewRegState> {
 export async function addNewRegToMaster(r: NewReg, a: { branch_id: number; category: Category; ownership: Ownership }): Promise<number> {
   const { data, error } = await supabase.from('fleet_vehicles').insert({
     registration: r.reg, year: r.year, make: r.make, model: r.model, branch_id: a.branch_id, category: a.category, ownership: a.ownership, avis_mva: r.mva,
-    notes: `Added from New vehicles: first billed by ${r.sources.join(', ')} in ${r.first}`,
+    notes: `Added from New registrations: first billed by ${r.sources.join(', ')} in ${r.first}`,
   }).select('id').single()
   if (error) throw new Error(error.message)
   const id = data.id as number

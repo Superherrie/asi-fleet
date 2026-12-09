@@ -47,7 +47,7 @@ class Unknowns {
     const d = isNotOurs(this.ctx, reg); const b = d ? this.decided : this.open; const k = label || '?'
     b.set(k, (b.get(k) ?? 0) + amount); return d ? ZZZ : UNDECIDED
   }
-  flush(w: string[], blockers: string[], supplier: string, what = 'registration', fix = 'Decide each under Fleet → New vehicles: add it to the fleet master with its branch and category, or mark it not ours', extra = '') {
+  flush(w: string[], blockers: string[], supplier: string, what = 'registration', fix = 'Decide each under Fleet → New registrations: add it to the fleet master with its branch and category, or mark it not ours', extra = '') {
     const list = (m: Map<string, number>) => [...m.entries()].map(([r, v]) => `${r} R ${round2(v).toFixed(2)}`).join('; ')
     const sum = (m: Map<string, number>) => round2([...m.values()].reduce((a, c) => a + c, 0)).toFixed(2)
     if (this.open.size) blockers.push(`${this.open.size} ${what}${this.open.size > 1 ? 's' : ''} on the ${supplier} statement ${this.open.size > 1 ? 'need' : 'needs'} a decision — R ${sum(this.open)} is not allocated to any branch. ${fix}, then generate again${extra}: ${list(this.open)}`)
@@ -144,7 +144,7 @@ export function firstAutoJournal(ctx: Ctx, period: string, lines: FaLine[], summ
     if (Math.abs(diff) >= 0.01) b.add({ ...gl(ctx, 'first_auto', 'other', cat, w), branch_code: branch, category: cat, description: desc, reference: ref, debit: diff > 0 ? diff : 0, credit: diff < 0 ? -diff : 0, vehicle_id: veh?.id ?? null, employee_id: null, card_id: card?.id ?? null })
   }
   flushMismatch(w, mism, 'fleet cards')
-  unknownF.flush(w, blockers, 'First Auto', 'fuel card', 'Allocate each card to its vehicle or person under Fleet → Fleet cards; if the registration is new, decide it under Fleet → New vehicles (add it to the fleet master, or mark it not ours)')
+  unknownF.flush(w, blockers, 'First Auto', 'fuel card', 'Allocate each card to its vehicle or person under Fleet → Fleet cards; if the registration is new, decide it under Fleet → New registrations (add it to the fleet master, or mark it not ours)')
   if (vatTotal) b.add({ ...vatAcc, branch_code: '000', category: null, description: `FIRST AUTO VAT - ${mon(period)}`, reference: null, debit: vatTotal, credit: 0, vehicle_id: null, employee_id: null, card_id: null })
   b.add({ ...cred, branch_code: '000', category: null, description: `FIRST AUTO - ${mon(period)}`, reference: null, debit: 0, credit: total, vehicle_id: null, employee_id: null, card_id: null })
   if (summarise) b.summarise((l) => `${l.gl_account}|${l.branch_code}|${l.card_id ?? ''}|${l.description}`)
@@ -243,7 +243,7 @@ export function maintenanceJournal(ctx: Ctx, period: string, lines: MaintLine[])
     vat += l.vat
   }
   flushMismatch(w, mismM, 'maintenance lines')
-  unknownM.flush(w, blockers, 'WesBank maintenance', 'registration', 'Decide each under Fleet → New vehicles: add it to the fleet master with its branch and category, or mark it not ours (a staff member\'s own vehicle is linked by putting the registration on the person under Travellers and importing the invoice again)')
+  unknownM.flush(w, blockers, 'WesBank maintenance', 'registration', 'Decide each under Fleet → New registrations: add it to the fleet master with its branch and category, or mark it not ours (a staff member\'s own vehicle is linked by putting the registration on the person under Travellers and importing the invoice again)')
   if (vat) b.add({ ...vatAcc, branch_code: '000', category: null, description: `First Auto Maintenance - ${mon(period)}`, reference: null, debit: vat, credit: 0, vehicle_id: null, employee_id: null, card_id: null })
   b.add({ ...cred, branch_code: '000', category: null, description: `First Auto Maintenance - ${mon(period)}`, reference: null, debit: 0, credit: round2(total), vehicle_id: null, employee_id: null, card_id: null })
   b.summarise((l) => `${l.gl_account}|${l.branch_code}|${l.vehicle_id ?? ''}|${l.employee_id ?? ''}|${l.description.replace(/ — .*/, '')}`)

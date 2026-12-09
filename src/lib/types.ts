@@ -156,6 +156,20 @@ export interface CopierInvoiceRow {
 export interface EquipmentItem { id: number; section: string; item_no: number | null; description: string; category: string; insured_qty: number; unit_value: number | null; sum_insured: number; monthly_premium: number; serial_no: string | null; note: string | null; active: boolean }
 export interface EquipmentCount { item_id: number; branch_id: number; qty: number; note?: string | null; updated_by_name: string; updated_at: string }
 export interface InsuranceClaimFile { id: number; claim_id: number; path: string; file_name: string; mime: string | null; size_bytes: number | null; kind: 'photo' | 'document'; note: string | null; uploaded_by: string | null; uploaded_by_name: string; created_at: string; item_id?: number | null; /** not shown to outside logins */ internal?: boolean }
+// ---------------------------------------------------------------- New vehicles (planned, on order, on the way to a branch)
+export const NEW_VEHICLE_STATUSES = ['planned', 'quoted', 'ordered', 'on_its_way', 'delivered', 'branding', 'ready', 'at_branch', 'cancelled'] as const
+export type NewVehicleStatus = (typeof NEW_VEHICLE_STATUSES)[number]
+/** one vehicle from the day it is decided until it is handed over at the branch; a fitting or the branding left null = still to confirm */
+export interface NewVehicle {
+  id: number; branch_id: number | null; description: string; for_whom: string | null; replaces: string | null
+  supplier: string | null; reference: string | null; monthly_rental: number | null; status: NewVehicleStatus
+  needed_by: string | null; ordered_on: string | null; /** delivery time the dealer quoted, in weeks */ lead_weeks: number | null
+  /** expected delivery in Johannesburg */ expected_date: string | null; delivered_on: string | null
+  canopy: boolean | null; roof_rack: boolean | null; towbar: boolean | null; mine_spec: boolean | null; branding: boolean | null; extras: string | null
+  branding_date: string | null; branding_booked: boolean; branded_on: string | null; branch_date: string | null; at_branch_on: string | null
+  insurance_added: boolean; tracking_ordered: boolean; fuel_card_ordered: boolean
+  registration: string | null; notes: string | null; updated_by_name: string; created_at: string; updated_at: string
+}
 /** a standard document for claims (blank form, proxy letter, company paper); internal = claims administrators only */
 export interface ClaimLibraryDoc { id: number; category: string; title: string; note: string | null; path: string; file_name: string; mime: string | null; size_bytes: number | null; internal: boolean; sort: number; uploaded_by: string | null; uploaded_by_name: string; created_at: string }
 /** one line of a claim's checklist: something to report, a photo, a document or a step; a file uploaded against it ticks it off */

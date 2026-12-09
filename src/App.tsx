@@ -13,6 +13,7 @@ import BranchVehicles from './pages/manager/BranchVehicles'
 import Copiers from './pages/Copiers'
 import Claims from './pages/Claims'
 import Equipment from './pages/Equipment'
+import VehicleOrders from './pages/VehicleOrders'
 import Accruals from './pages/Accruals'
 import ItEquipment from './pages/ItEquipment'
 import Travellers from './pages/admin/Travellers'
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="/copiers" element={<Copiers />} />
             <Route path="/claims" element={<Claims />} />
             <Route path="/equipment" element={<Equipment />} />
+            <Route path="/new-vehicles" element={<VehicleOrders />} />
             <Route path="/travellers" element={<AdminOnly><Travellers /></AdminOnly>} />
             <Route path="/approvals/:id" element={<ManagerOnly><LogEditor readOnly /></ManagerOnly>} />
             <Route path="/imports/*" element={<AdminOnly><Imports /></AdminOnly>} />

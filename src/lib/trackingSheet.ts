@@ -24,7 +24,7 @@ export function trackingAllocationSheets(ctx: Ctx, period: string, lines: Tracki
     const off = isNotOurs(ctx, l.reg) ? 'ZZZ' : UNDECIDED
     const branch = veh ? (ctx.branches.find((b) => b.id === p.branch_id)?.code ?? off) : off; const cat = veh ? (p.category ?? 'Ops Cabling') : 'Ops Cabling'
     const g = glAccountFor(ctx, 'tracking', 'tracking', veh ? cat : 'Ops Cabling', w)
-    const note = !veh ? (off === 'ZZZ' ? 'Not ours (decided) - allocated to ZZZ (Other)' : 'NEW registration - needs a decision under Fleet > New vehicles') : branch === ICL_BRANCH ? 'Logistics vehicle - recharged to ICL (intercompany), not a branch cost' : !veh.active ? `Vehicle ${veh.disposal_type ?? 'inactive'}${veh.disposal_date ? ' ' + veh.disposal_date : ''} - unit still billed, to be cancelled` : ''
+    const note = !veh ? (off === 'ZZZ' ? 'Not ours (decided) - allocated to ZZZ (Other)' : 'NEW registration - needs a decision under Fleet > New registrations') : branch === ICL_BRANCH ? 'Logistics vehicle - recharged to ICL (intercompany), not a branch cost' : !veh.active ? `Vehicle ${veh.disposal_type ?? 'inactive'}${veh.disposal_date ? ' ' + veh.disposal_date : ''} - unit still billed, to be cancelled` : ''
     return { l, veh, branch, cat, g, note }
   }).sort((a, b) => a.l.provider.localeCompare(b.l.provider) || a.branch.localeCompare(b.branch) || (a.l.reg ?? '').localeCompare(b.l.reg ?? ''))
   const rows: (string | number | null)[][] = [['Provider', 'Invoice', 'Invoice date', 'Registration', 'Vehicle', 'Branch', 'Branch name', 'Category', 'GL account', 'GL name', 'Subaccount', 'Excl VAT', 'VAT', 'Incl VAT', 'Description', 'Note']]
