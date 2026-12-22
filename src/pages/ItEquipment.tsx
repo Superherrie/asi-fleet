@@ -51,7 +51,7 @@ export default function ItEquipment() {
   const hasBranch = myBranches.size > 0
   if (!canManageIt && !hasBranch) return <Page title="IT equipment" subtitle="The company laptop, desktop, screens, cellphone, tablet, router or SIM card recorded against your name. Add anything that is missing. To hand a device back, ask to return it: an IT equipment administrator approves the return and it moves to branch stock."><Mine c={ctx} /></Page>
   if (!canManageIt) return (
-    <Page title="IT equipment" subtitle="Laptops, desktops, screens, cellphones, tablets, routers and SIM cards held by the people and the stock of your branches. You can correct a device's details and add photos, and propose a move to another person or to a branch's stock: an IT equipment administrator approves it. Scrapping is done by the IT equipment administrators.">
+    <Page title="IT equipment" subtitle="Laptops, desktops, screens, cellphones, tablets, routers and SIM cards held by the people and the stock of your branches. You can add a device that is missing, correct a device's details and add photos, and propose a move to another person or to a branch's stock: an IT equipment administrator approves it. Scrapping is done by the IT equipment administrators.">
       <nav className="mb-4 flex gap-1 border-b border-brand-hairline pb-2">
         <NavLink to="/it/branch" className={tab}>My branches</NavLink><NavLink to="/it/mine" className={tab}>My equipment</NavLink>
       </nav>
@@ -116,9 +116,10 @@ function DeviceFields({ f, set, createdOn }: { f: Form; set: (k: keyof Form, v: 
   </>)
 }
 /** add / edit / move / scrap / return / decide / history dialogs */
-function Actions({ c, asset, mode, onClose }: { c: Ctx; asset: ItAsset | null; mode: Mode; onClose: () => void }) {
+function Actions({ c, asset, mode, onClose, addFor }: { c: Ctx; asset: ItAsset | null; mode: Mode; onClose: () => void; addFor?: (s: Staff) => boolean }) {
   const [f, setF] = useState<Form>(asset ? { category: asset.category, description: asset.description, serial_no: asset.serial_no ?? '', condition: asset.condition ?? 'Used Device - good condition', issued_on: asset.issued_on ?? '', note: asset.note ?? '' } : blankForm())
-  const [holder, setHolder] = useState(String(asset?.holder_id ?? c.me?.id ?? '')); const [to, setTo] = useState(''); const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [hist, setHist] = useState<ItMove[] | null>(null)
+  // a new device starts on the login's own name, unless a branch manager adds for a branch they are not on the staff list of
+  const [holder, setHolder] = useState(String(asset?.holder_id ?? (addFor && !c.admin && !(c.me && addFor(c.me)) ? '' : c.me?.id ?? ''))); const [to, setTo] = useState(''); const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [hist, setHist] = useState<ItMove[] | null>(null)
   const set = (k: keyof Form, v: string) => setF({ ...f, [k]: v })
   // the same serial on a second record means a device was re-captured instead of moved
   const normSn = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[\s\-_./]/g, '')
@@ -134,7 +135,7 @@ function Actions({ c, asset, mode, onClose }: { c: Ctx; asset: ItAsset | null; m
     <Modal title={title} onClose={onClose}>
       {asset && mode !== 'add' && <p className="mb-3 text-sm text-slate-600">{asset.category}: <b>{asset.description}</b>{asset.serial_no ? ` · S/N ${asset.serial_no}` : ''} · held by {c.holder(asset.holder_id)?.full_name}</p>}
       {mode === 'add' && (<div className="grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2"><Field label={c.admin ? 'Holder' : 'Holder (yourself)'}>{c.admin ? <HolderSelect c={c} value={holder} onChange={setHolder} /> : <Input value={c.me?.full_name ?? ''} disabled />}</Field></div>
+        <div className="sm:col-span-2"><Field label={c.admin ? 'Holder' : addFor ? "Holder (a person in your branches, or your branch's stock)" : 'Holder (yourself)'}>{c.admin ? <HolderSelect c={c} value={holder} onChange={setHolder} /> : addFor ? <HolderSelect c={c} value={holder} onChange={setHolder} only={addFor} /> : <Input value={c.me?.full_name ?? ''} disabled />}</Field></div>
         <DeviceFields f={f} set={set} />
       </div>)}
       {mode === 'edit' && <div className="grid gap-3 sm:grid-cols-2"><DeviceFields f={f} set={set} createdOn={asset?.created_on ?? null} /></div>}
@@ -153,7 +154,7 @@ function Actions({ c, asset, mode, onClose }: { c: Ctx; asset: ItAsset | null; m
       </div>)}
       {mode === 'history' && (hist === null ? <Spinner /> : hist.length === 0 ? <Empty>No history.</Empty> : (
         <Table head={['When', 'Action', 'From', 'To', 'By', 'Note']}>{hist.map((h) => <tr key={h.id}><Td className="text-xs">{fmtDate(h.at.slice(0, 10))}</Td><Td>{h.action.replace('_', ' ')}</Td><Td>{h.from_holder ? c.holder(h.from_holder)?.full_name : ''}</Td><Td>{h.to_holder ? c.holder(h.to_holder)?.full_name : ''}</Td><Td>{h.by_name}</Td><Td className="text-xs">{h.note}</Td></tr>)}</Table>))}
-      {dup && <div className="mt-3"><Alert tone="amber">Serial {dup.serial_no} is already on record #{dup.id}: {dup.description}, {dup.status === 'scrapped' ? 'scrapped' : `held by ${c.holder(dup.holder_id)?.full_name ?? '?'}`}. {mode === 'add' ? 'Do not add it again: move that record to the new holder instead.' : 'Check that this really is a different device.'} {(c.admin || inMyBranch(c, dup)) && <Link to={`/it/${c.admin ? 'register' : 'branch'}?asset=${dup.id}`} className="underline" onClick={onClose}>Open it</Link>}</Alert></div>}
+      {dup && <div className="mt-3"><Alert tone="amber">Serial {dup.serial_no} is already on record #{dup.id}: {dup.description}, {dup.status === 'scrapped' ? 'scrapped' : `held by ${c.holder(dup.holder_id)?.full_name ?? '?'}`}. {mode === 'add' ? (c.admin ? 'Do not add it again: move that record to the new holder instead.' : 'Do not add it again: propose a move for that record instead.') : 'Check that this really is a different device.'} {(c.admin || inMyBranch(c, dup)) && <Link to={`/it/${c.admin ? 'register' : 'branch'}?asset=${dup.id}`} className="underline" onClick={onClose}>Open it</Link>}</Alert></div>}
       {msg && <div className="mt-3"><Alert tone="red">{msg}</Alert></div>}
       {mode !== 'history' && (
         <div className="mt-4 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -225,9 +226,10 @@ function AssetTable({ c, rows, onAct, showHolder = true }: { c: Ctx; rows: ItAss
     </Table>
   </>)
 }
-function useDialog(c: Ctx) {
+/** `addFor`: on the branch manager's register, the holders a new device may be added to (their branches' people and stock) */
+function useDialog(c: Ctx, addFor?: (s: Staff) => boolean) {
   const [dlg, setDlg] = useState<{ asset: ItAsset | null; mode: Mode } | null>(null)
-  const el = dlg ? <Actions c={c} asset={dlg.asset} mode={dlg.mode} onClose={() => setDlg(null)} /> : null
+  const el = dlg ? <Actions c={c} asset={dlg.asset} mode={dlg.mode} onClose={() => setDlg(null)} addFor={addFor} /> : null
   return { el, open: (asset: ItAsset | null, mode: Mode) => setDlg({ asset, mode }) }
 }
 
@@ -236,7 +238,9 @@ function useDialog(c: Ctx) {
  *  in place of move and scrap. An administrator who opens it sees exactly what the branch managers see. */
 function Register({ c: full, branchOnly = false }: { c: Ctx; branchOnly?: boolean }) {
   const c = useMemo<Ctx>(() => (branchOnly ? { ...full, admin: false } : full), [full, branchOnly])
-  const { el, open } = useDialog(c); const [params, setParams] = useSearchParams(); const assetId = Number(params.get('asset') ?? 0) || null
+  // a branch manager adds a device for an active person in their branches or for the stock of those branches
+  const addFor = useMemo(() => (branchOnly ? (s: Staff) => s.branch_id != null && full.myBranches.has(s.branch_id) && (s.kind === 'stock' ? s.full_name !== 'Unassigned' : s.status === 'active') : undefined), [branchOnly, full.myBranches])
+  const { el, open } = useDialog(c, addFor); const [params, setParams] = useSearchParams(); const assetId = Number(params.get('asset') ?? 0) || null
   const [q, setQ] = useState(params.get('q') ?? ''); const [branch, setBranch] = useState(''); const [cat, setCat] = useState(''); const [status, setStatus] = useState<'live' | 'all' | 'scrapped' | 'leavers'>('live')
   const all = branchOnly ? c.assets.filter((a) => inMyBranch(c, a)) : c.assets
   const isLeaver = (a: ItAsset) => c.holder(a.holder_id)?.status === 'left' && c.holder(a.holder_id)?.kind === 'person'
@@ -251,9 +255,9 @@ function Register({ c: full, branchOnly = false }: { c: Ctx; branchOnly?: boolea
   }
   return (
     <div className="space-y-3">
-      {branchOnly && full.admin && <Alert tone="blue">This is what the branch managers see: the devices held by the people and the stock of their branches. They can edit a device and add photos, and propose a move that comes to you under Returns and moves. They cannot move, scrap or add devices for others. You see every branch here; a branch manager sees only their own.</Alert>}
+      {branchOnly && full.admin && <Alert tone="blue">This is what the branch managers see: the devices held by the people and the stock of their branches. They can add a device for a person or the stock of their branches, edit a device and add photos, and propose a move that comes to you under Returns and moves. They cannot move or scrap devices. You see every branch here; a branch manager sees only their own.</Alert>}
       <div className="grid gap-3 sm:grid-cols-4"><Stat label={branchOnly ? 'Devices in my branches' : 'Devices on the register'} value={String(live.length)} sub={`${all.length - live.length} scrapped`} /><Stat label="Allocated to people" value={String(live.filter((a) => a.status === 'allocated').length)} tone="teal" /><Stat label="In branch stock" value={String(live.filter((a) => a.status === 'in_stock').length)} tone="purple" /><Stat label="Held by leavers" value={String(live.filter(isLeaver).length)} sub={branchOnly && waiting ? `${waiting} waiting for an administrator` : undefined} tone="pink" /></div>
-      <Card title={branchOnly ? `IT equipment · ${branchOpts.length === 1 ? c.branchName(branchOpts[0].branch_id) : 'my branches'}` : 'Register'} actions={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={exportAll}>Export</Button>{!branchOnly && <Button size="sm" onClick={() => open(null, 'add')}>Add device</Button>}</div>}>
+      <Card title={branchOnly ? `IT equipment · ${branchOpts.length === 1 ? c.branchName(branchOpts[0].branch_id) : 'my branches'}` : 'Register'} actions={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={exportAll}>Export</Button><Button size="sm" onClick={() => open(null, 'add')}>Add device</Button></div>}>
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <Input placeholder="Search device, serial, name or employee number" value={q} onChange={(e) => setQ(e.target.value)} className="w-80" />
           {assetId && <span className="text-xs text-brand-purple">Showing one device · <button type="button" className="hover:underline" onClick={() => setParams({})}>show all</button></span>}
@@ -262,7 +266,7 @@ function Register({ c: full, branchOnly = false }: { c: Ctx; branchOnly?: boolea
           <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}><option value="live">On the register</option><option value="leavers">Held by people who have left</option><option value="scrapped">Scrapped</option><option value="all">All</option></Select>
           <span className="text-xs text-slate-500">{rows.length} devices</span>
         </div>
-        {branchOnly && <p className="mb-3 text-xs text-slate-500">Click <b>edit</b> to correct a device&rsquo;s details, or add a photo in the first column. <b>Propose move</b> asks an IT equipment administrator to move the device to another person or to a branch&rsquo;s stock; it stays where it is until that is approved. To scrap a device, ask an IT equipment administrator.</p>}
+        {branchOnly && <p className="mb-3 text-xs text-slate-500"><b>Add device</b> records a device that is missing, against a person in your branch or the branch&rsquo;s stock. Click <b>edit</b> to correct a device&rsquo;s details, or add a photo in the first column. <b>Propose move</b> asks an IT equipment administrator to move the device to another person or to a branch&rsquo;s stock; it stays where it is until that is approved. To scrap a device, ask an IT equipment administrator.</p>}
         <AssetTable c={c} rows={rows} onAct={open} />
       </Card>
       {el}
