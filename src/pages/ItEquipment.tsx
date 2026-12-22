@@ -97,8 +97,8 @@ function HolderSelect({ c, value, onChange, only }: { c: Ctx; value: string; onC
     .sort((a, b) => (a.kind === b.kind ? a.full_name.localeCompare(b.full_name) : a.kind === 'stock' ? -1 : 1)), [c, q, only])
   return (
     <div className="space-y-1">
-      <Input placeholder="Search by name or employee number" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Select value={value} onChange={(e) => onChange(e.target.value)} size={Math.min(8, Math.max(3, opts.length))}>{opts.map((s) => <option key={s.id} value={s.id}>{s.kind === 'stock' ? `📦 ${s.full_name}` : `${s.full_name}${s.emp_no ? ` (${s.emp_no})` : ''} · ${s.branch_code ?? ''}`}</option>)}</Select>
+      <Input placeholder="Search by name or employee number" value={q} onChange={(e) => setQ(e.target.value)} className="block w-full" />
+      <Select value={value} onChange={(e) => onChange(e.target.value)} size={Math.min(8, Math.max(3, opts.length))} className="block w-full">{opts.map((s) => <option key={s.id} value={s.id}>{s.kind === 'stock' ? `📦 ${s.full_name}` : `${s.full_name}${s.emp_no ? ` (${s.emp_no})` : ''} · ${s.branch_code ?? ''}`}</option>)}</Select>
     </div>
   )
 }
@@ -142,7 +142,7 @@ function Actions({ c, asset, mode, onClose }: { c: Ctx; asset: ItAsset | null; m
       {mode === 'propose' && asset && (<div className="space-y-3">
         <p className="text-sm text-slate-600">An IT equipment administrator approves the move. Until then the device stays where it is. For a person in another branch, choose that branch&rsquo;s stock and name the person in the note.</p>
         <Field label="Move to (a person in your branches, or a branch's stock)"><HolderSelect c={c} value={holder} onChange={setHolder} only={proposeTo} /></Field>
-        <Field label="Note"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. replaced by a new laptop, for the new starter in January" /></Field>
+        <Field label="Note"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. replaced by a new laptop, for the new starter in January" className="block w-full" /></Field>
       </div>)}
       {mode === 'scrap' && asset && <Field label={asset.status === 'scrapped' ? 'Note' : 'Reason for scrapping'}><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={asset.status === 'scrapped' ? 'why it is back in use' : 'e.g. screen broken beyond repair, stolen (case no.), end of life'} /></Field>}
       {mode === 'return' && asset && (<div className="space-y-2"><p className="text-sm text-slate-600">An IT equipment administrator will check the device in and move it to branch stock. Until then it stays recorded against your name.</p><Field label="Note (where it is, who you handed it to)"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. handed to Melela at the service desk on 30 Oct" /></Field></div>)}
