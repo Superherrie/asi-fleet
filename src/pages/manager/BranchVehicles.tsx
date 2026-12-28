@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
-import { currentPeriod, money, num, periodLabel, prevPeriod } from '../../lib/format'
+import { currentPeriod, fmtDate, money, num, periodLabel, prevPeriod } from '../../lib/format'
+import { healthTone } from '../../lib/cartrackHealth'
 import { downloadWorkbook } from '../../lib/xlsx'
 import { Page, Card, Button, Table, Td, Money, Badge, Select, Spinner, Empty, Stat } from '../../components/ui'
 import { Modal, NewQuery, QueryThread, QUERY_SELECT, queryTone } from '../../components/QueryThread'
@@ -14,6 +15,7 @@ interface Row {
   active: boolean; disposal_type: string | null; disposal_date: string | null; driver_name: string | null; driver_since: string | null
   fuel: number; toll: number; card_fees: number; maintenance: number; avis: number; tracking: number; insurance: number; fines: number; km: number
 }
+interface TrackerHealthRow { vehicle_id: number; report_date: string; health_status: string; battery_v: number | null; last_ignition: string | null }
 const total = (r: Row) => r.fuel + r.toll + r.card_fees + r.maintenance + r.avis + r.tracking + r.insurance + r.fines
 
 /** Vehicles allocated to the branches the signed-in manager holds in the Budget app (all branches for admins), with their costs for the chosen months. */
@@ -25,6 +27,9 @@ export default function BranchVehicles() {
   const [queries, setQueries] = useState<VehicleQuery[]>([]); const [qVehicle, setQVehicle] = useState<Row | null>(null); const [newQ, setNewQ] = useState(false)
   const loadQueries = () => void supabase.from('fleet_vehicle_queries').select(QUERY_SELECT).order('updated_at', { ascending: false }).then(({ data }) => setQueries((data ?? []) as VehicleQuery[]))
   useEffect(() => { loadQueries() }, [])
+  // tracker status from Cartrack's latest health report (Fleet → Tracker health), for the vehicles in the branches this login holds
+  const [health, setHealth] = useState<Map<number, TrackerHealthRow>>(new Map())
+  useEffect(() => { void supabase.rpc('fleet_branch_tracker_health').then(({ data }) => setHealth(new Map(((data ?? []) as TrackerHealthRow[]).map((h) => [h.vehicle_id, h])))) }, [])
   const openFor = (id: number) => queries.filter((q) => q.vehicle_id === id && q.status !== 'closed')
   const [filt, setFilt] = useState<Record<string, string>>({}); const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: 'total', dir: -1 })
   const from = prevPeriod(to, months - 1)
@@ -93,7 +98,7 @@ export default function BranchVehicles() {
                   <Td><div className="font-medium">{r.registration}</div><div className="text-xs text-slate-500">{r.year} {r.make} {r.model}{r.disposal_type && <span className="ml-1 text-amber-700">· {r.disposal_type} {r.disposal_date}</span>}</div></Td>
                   <Td className="whitespace-nowrap text-xs"><div>{r.driver_name ?? <span className="text-amber-700">not allocated</span>}</div>{r.active && <button type="button" className="text-brand-purple hover:underline" onClick={() => setAssign(r)}>{r.driver_name ? 'reassign' : 'allocate'}</button>}</Td>
                   <Td>{r.branch_code}</Td><Td><Badge tone={r.ownership === 'avis' ? 'pink' : 'teal'}>{r.ownership === 'avis' ? 'Avis' : 'owned'}</Badge></Td>
-                  <Td className="text-xs">{r.holders}</Td><Td className="text-xs">{r.tracking_provider ?? <span className="text-amber-700">none</span>}</Td>
+                  <Td className="text-xs">{r.holders}</Td><Td className="text-xs">{r.tracking_provider ?? <span className="text-amber-700">none</span>}{r.active && health.get(r.vehicle_id) && (() => { const h = health.get(r.vehicle_id)!; return <div className="mt-0.5" title={`Cartrack report of ${fmtDate(h.report_date)}${h.battery_v != null ? ` · battery ${h.battery_v} V` : ''}${h.last_ignition ? ` · last ignition ${fmtDate(h.last_ignition)}` : ' · no ignition reported'}`}><Badge tone={healthTone(h.health_status)}>{h.health_status}</Badge></div> })()}</Td>
                   <Td num><Money v={r.fuel || null} /></Td><Td num><Money v={r.toll || null} /></Td><Td num><Money v={r.card_fees || null} /></Td><Td num><Money v={r.maintenance || null} /></Td>
                   <Td num><Money v={r.avis || null} /></Td><Td num><Money v={r.tracking || null} /></Td><Td num><Money v={r.insurance || null} /></Td><Td num><Money v={r.fines || null} /></Td>
                   <Td num className="font-semibold"><Money v={total(r)} /></Td><Td num>{r.km ? num(r.km) : '–'}</Td><Td num>{r.km ? money(total(r) / r.km) : '–'}</Td>

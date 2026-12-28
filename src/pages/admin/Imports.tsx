@@ -46,6 +46,7 @@ export default function Imports() {
       <nav className="mb-4 flex flex-wrap gap-1 border-b border-brand-hairline pb-2">
         <NavLink to="/imports/first-auto" className={tab}>First Auto</NavLink><NavLink to="/imports/maintenance" className={tab}>FA Maintenance</NavLink><NavLink to="/imports/avis" className={tab}>Avis</NavLink><NavLink to="/imports/insurance" className={tab}>Insurance</NavLink>
         <NavLink to="/imports/tracking" className={tab}>Tracking</NavLink><NavLink to="/imports/vodacom" className={tab}>Vodacom</NavLink>
+        <NavLink to="/fleet/tracker" className="ml-auto rounded-md px-3 py-1.5 text-sm font-medium text-brand-purple hover:bg-brand-card" title="Cartrack's monthly health-report workbooks are loaded under Fleet → Tracker health (they are a snapshot, not a month's cost)">Cartrack health report →</NavLink>
       </nav>
       <ReconHint period={period} />
       {m.loading ? <Spinner /> : (

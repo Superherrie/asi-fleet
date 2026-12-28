@@ -86,6 +86,14 @@ export interface TrackingLine {
   invoice: string | null; invoice_date: string | null; item_code: string | null; reg: string | null; description: string | null
   quantity: number | null; amount_excl: number; vat: number; total: number; branch_name: string | null; contract_id: string | null
 }
+/** One dated load of Cartrack's health-report workbooks (Fleet → Tracker health) */
+export interface CartrackReport { id: number; report_date: string; account: string | null; file_names: string | null; unit_count: number; loaded_by: string | null; loaded_by_name: string | null; loaded_at: string }
+/** One contract on Cartrack's list; the health columns are filled on the active units. `subscription` is the monthly fee incl VAT. */
+export interface CartrackUnit {
+  id: number; report_id: number; reg: string; vehicle_id: number | null; vin: string | null; contract_state: string; package: string | null; subscription: number | null
+  contract_start: string | null; fitment_date: string | null; health_status: string | null; battery_v: number | null; last_ignition: string | null; odometer: number | null
+  insurance_broker: string | null; policy_no: string | null
+}
 export interface TravelLog {
   id: number; period: string; employee_id: number; vehicle_reg: string | null; branch_id: number | null; department: string | null
   opening_odo: number | null; opening_date: string | null; closing_odo: number | null; closing_date: string | null
